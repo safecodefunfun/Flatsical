@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "analysis_date": "2026-12-14",
+  "subject": {
+    "product": "Whimsical",
+    "desktop_version": "2026.15.3",
+    "package_name": "whimsical",
+    "electron_user_agent_version": "43.8.1",
+    "chromium_cdp_version": "150.0.7871.250",
+    "asar_path": "/opt/Whimsical/resources/app.asar",
+    "asar_sha256": "92d37a3d9c4f0543a2fe4c11af54b18aa2cf061100ad3115f8f9348d27d09780",
+    "electron_entry": "build/main.js",
+    "preload_entry": "build/preload.js",
+    "production_origin": "https://whimsical.com"
+  },
+  "tools": {
+    "rea_package": "rea-agents@6.7.0",
+    "rea_mcp_tool_count": 207,
+    "rea_calls": [
+      "initialize",
+      "tools/list",
+      "open_binary",
+      "analyze_javascript_application",
+      "inspect_web_page",
+      "list_browser_targets"
+    ],
+    "other_methods": [
+      "CDP Runtime.evaluate for read-only UI/resource inspection",
+      "bounded static string, export-table and function-body analysis"
+    ]
+  },
+  "static_analysis_summary": {
+    "relevant_files": 1019,
+    "parsed_javascript_files": 708,
+    "visited_ast_nodes": 438150,
+    "browser_windows": 2,
+    "preload_entrypoints": 1,
+    "context_bridge_apis": 1,
+    "exposed_api_members": 29,
+    "coverage_warning": "Application and semantic graphs were partial; omitted relationships must not be interpreted as absence."
+  },
+  "public_assets": [
+    {
+      "path": "app.main-B10YNHCi.js",
+      "url": "https://whimsical.com/s/app/assets/app.main-B10YNHCi.js",
+      "bytes": 5310390,
+      "sha256": "16733e3d6487d42f4a001b6b51632516d0d2b65fa9e2b3f2866c67a92e5f5f05"
+    },
+    {
+      "path": "guests-C1yuCwba.js",
+      "url": "https://whimsical.com/s/app/assets/guests-C1yuCwba.js",
+      "bytes": 5802097,
+      "sha256": "d23dcb8a0293e6aaf36aa42ae865dacbf9b1c1968059cc493b8a111df2a9ee69"
+    },
+    {
+      "path": "defineProperty-DmKMMLxS.js",
+      "url": "https://whimsical.com/s/app/assets/defineProperty-DmKMMLxS.js",
+      "bytes": 2338272,
+      "sha256": "84ba166b9f1f8990484df8bd3f077536c45ff707f9497f30e772502465d198b2"
+    },
+    {
+      "path": "highlight-Dt7G_2eL.js",
+      "url": "https://whimsical.com/s/app/assets/highlight-Dt7G_2eL.js",
+      "bytes": 1556858,
+      "sha256": "d141a325ae399119cab0368de6a078732078806d2f239c15fe6b359f62478215"
+    },
+    {
+      "path": "notifications-BcBDGOv7.js",
+      "url": "https://whimsical.com/s/app/assets/notifications-BcBDGOv7.js",
+      "bytes": 3984235,
+      "sha256": "75643c8816f40decf78d77daf5d9c6762ee43ef6028f7c07742e35689f179e44"
+    },
+    {
+      "path": "views-BsgjTUT_.js",
+      "url": "https://whimsical.com/s/app/assets/views-BsgjTUT_.js",
+      "bytes": 240210,
+      "sha256": "9f83d1ad99286e9508388843f35fbc1e2750db276c44199fa90dd75a99f8c3c7"
+    }
+  ],
+  "confirmed_renderer_defaults": {
+    "source_asset": "guests-C1yuCwba.js",
+    "note": "Defaults in the shipped bundle; runtime configuration or device capability checks may override them.",
+    "tileSize": 2048,
+    "minTileSize": 128,
+    "forceDirectDrawScaleThreshold": 0.5,
+    "maxCachedTiles": 1024,
+    "warmViewportRatio": 2,
+    "rebalanceIntervalMs": 500,
+    "delayedDirtyRedraw": false,
+    "minScale": 0.01,
+    "maxScale": 4,
+    "redrawDelayTicks": 3,
+    "redrawBudgetMs": 10,
+    "fontLoadTimeoutMs": 500,
+    "tileBleedPx": 2,
+    "minimapUpdateIntervalMs": 250,
+    "minimapRedrawBudgetMs": 2
+  },
+  "code_anchors": [
+    {
+      "id": "renderer_defaults",
+      "file": "guests-C1yuCwba.js",
+      "line": 1198,
+      "column": 102473,
+      "byte_offset": 2966820,
+      "observation": "General renderer defaults including minScale, maxScale and redrawBudget."
+    },
+    {
+      "id": "canvas_pool",
+      "file": "guests-C1yuCwba.js",
+      "line": 1198,
+      "column": 150233,
+      "byte_offset": 3014580,
+      "observation": "OffscreenCanvas pool reuse, resetTransform and size-dependent pool reset."
+    },
+    {
+      "id": "visible_tile_grid",
+      "file": "guests-C1yuCwba.js",
+      "line": 1198,
+      "column": 156703,
+      "byte_offset": 3021050,
+      "observation": "Visible grid calculation and warm-grid expansion."
+    },
+    {
+      "id": "direct_draw_threshold",
+      "file": "guests-C1yuCwba.js",
+      "line": 1198,
+      "column": 157434,
+      "byte_offset": 3021781,
+      "observation": "Pixel-ratio comparison used to select direct drawing."
+    },
+    {
+      "id": "tile_rebalance",
+      "file": "guests-C1yuCwba.js",
+      "line": 1198,
+      "column": 158311,
+      "byte_offset": 3022658,
+      "observation": "Cost-based cached/direct tile rebalancing."
+    },
+    {
+      "id": "tile_defaults",
+      "file": "guests-C1yuCwba.js",
+      "line": 1199,
+      "column": 14926,
+      "byte_offset": 3040529,
+      "observation": "Tile defaults including 2048, 128, 1024 and warmViewportRatio 2."
+    },
+    {
+      "id": "calibration_storage",
+      "file": "guests-C1yuCwba.js",
+      "line": 1198,
+      "column": 121852,
+      "byte_offset": 2986199,
+      "observation": "unidraw-calibration key; results bound to version, userAgent and devicePixelRatio."
+    }
+  ],
+  "observed_product_interactions": {
+    "zoom_shortcuts": {
+      "zoom_in": ["+", "="],
+      "zoom_out": ["-"],
+      "reset_or_100_percent": ["0", "Cmd/Ctrl+0"],
+      "fit_content": ["1"],
+      "fit_selection": ["2"]
+    },
+    "preset_zoom_ui": [
+      {"label": "50%", "internal_zoom_argument": 2},
+      {"label": "70%", "internal_zoom_argument": 1.43},
+      {"label": "100%", "internal_zoom_argument": 1},
+      {"label": "150%", "internal_zoom_argument": 0.66},
+      {"label": "200%", "internal_zoom_argument": 0.5}
+    ],
+    "note": "The internal zoom argument behaves as an inverse scale in the inspected UI path; Flatsical should continue storing conventional scale where 1 means 100%."
+  },
+  "runtime_observations": {
+    "workspace_home": "Loaded successfully; no canvas element on the workspace home.",
+    "script_discovery": "15 attributed scripts observed, including six listed application bundles related to the workspace and canvas experience.",
+    "board_attempt": "An existing document was opened for read-only observation. items.get returned HTTP 200 and no runtime exception or failed script was observed, but the UI remained in its Loading state and no canvas element appeared.",
+    "consequence": "No claim of measured live camera state, pan inertia, pinch behavior or collaboration protocol is made."
+  },
+  "source_map_status": {
+    "declared_for_guests": "https://mapmaker.whimsical.net/sourcemaps/assets/guests-C1yuCwba.js.map",
+    "retrieved": false,
+    "reason": "DNS resolution failed directly and the configured proxy TLS handshake failed.",
+    "consequence": "Internal minified names are not original Whimsical source names."
+  },
+  "privacy_scope": {
+    "included": [
+      "public asset URLs and hashes",
+      "version metadata",
+      "renderer defaults",
+      "source positions",
+      "generic interaction labels"
+    ],
+    "excluded": [
+      "document bodies and titles",
+      "workspace and document identifiers",
+      "user and collaborator identifiers",
+      "cookies and tokens",
+      "WebSocket payloads",
+      "proprietary source listings"
+    ]
+  }
+}
