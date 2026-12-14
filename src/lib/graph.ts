@@ -1,0 +1,143 @@
+import type { Note } from '../types'
+import { extractNoteTargets, resolveNote } from './markdown'
+
+export interface GraphNode {
+  id: string
+  title: string
+  degree: number
+  x: number
+  y: number
+}
+
+export interface GraphLink {
+  source: string
+  target: string
+}
+
+export interface NoteGraph {
+  nodes: GraphNode[]
+  links: GraphLink[]
+}
+
+/** 从笔记的 [[双链]] 构建无向关系图（去掉自环与重复边）。 */
+export function buildNoteGraph(notes: Note[]): NoteGraph {
+  const degree = new Map<string, number>()
+  const linkKeys = new Set<string>()
+  const links: GraphLink[] = []
+
+  for (const note of notes) {
+    degree.set(note.id, 0)
+  }
+
+  for (const note of notes) {
+    for (const target of extractNoteTargets(note.content)) {
+      const targetNote = resolveNote(notes, target)
+      if (!targetNote || targetNote.id === note.id) continue
+      const key = [note.id, targetNote.id].sort().join('::')
+      if (linkKeys.has(key)) continue
+      linkKeys.add(key)
+      links.push({ source: note.id, target: targetNote.id })
+      degree.set(note.id, (degree.get(note.id) ?? 0) + 1)
+      degree.set(targetNote.id, (degree.get(targetNote.id) ?? 0) + 1)
+    }
+  }
+
+  const nodes: GraphNode[] = notes.map((note) => ({
+    id: note.id,
+    title: note.title,
+    degree: degree.get(note.id) ?? 0,
+    x: 0,
+    y: 0,
+  }))
+
+  return { nodes, links }
+}
+
+export interface LayoutOptions {
+  width?: number
+  height?: number
+  iterations?: number
+}
+
+/** 轻量力导向布局：斥力 + 弹簧 + 向心引力，确定性、无外部依赖。 */
+export function layoutGraph(
+  nodes: GraphNode[],
+  links: GraphLink[],
+  options: LayoutOptions = {},
+): GraphNode[] {
+  const width = options.width ?? 960
+  const height = options.height ?? 620
+  const iterations = options.iterations ?? 320
+  const count = nodes.length
+  if (count === 0) return []
+  if (count === 1) return [{ ...nodes[0], x: width / 2, y: height / 2 }]
+
+  const cx = width / 2
+  const cy = height / 2
+  const area = width * height
+  const k = Math.sqrt(area / count) * 0.85
+  const positions = nodes.map((node, index) => {
+    const angle = (index / count) * Math.PI * 2
+    const radius = Math.min(width, height) * 0.3
+    return {
+      ...node,
+      x: cx + Math.cos(angle) * radius + (index % 3) * 6,
+      y: cy + Math.sin(angle) * radius + (index % 2) * 6,
+    }
+  })
+  const indexById = new Map(positions.map((node, index) => [node.id, index]))
+  const pairs = links
+    .map((link) => ({
+      a: indexById.get(link.source),
+      b: indexById.get(link.target),
+    }))
+    .filter((pair): pair is { a: number; b: number } => pair.a !== undefined && pair.b !== undefined)
+
+  let temperature = Math.min(width, height) * 0.1
+  for (let step = 0; step < iterations; step += 1) {
+    const dispX = new Array<number>(count).fill(0)
+    const dispY = new Array<number>(count).fill(0)
+
+    for (let i = 0; i < count; i += 1) {
+      for (let j = i + 1; j < count; j += 1) {
+        const dx = positions[i].x - positions[j].x
+        const dy = positions[i].y - positions[j].y
+        const dist = Math.max(Math.sqrt(dx * dx + dy * dy), 0.01)
+        const force = (k * k) / dist
+        const fx = (dx / dist) * force
+        const fy = (dy / dist) * force
+        dispX[i] += fx
+        dispY[i] += fy
+        dispX[j] -= fx
+        dispY[j] -= fy
+      }
+    }
+
+    for (const pair of pairs) {
+      const dx = positions[pair.a].x - positions[pair.b].x
+      const dy = positions[pair.a].y - positions[pair.b].y
+      const dist = Math.max(Math.sqrt(dx * dx + dy * dy), 0.01)
+      const force = (dist * dist) / k
+      const fx = (dx / dist) * force
+      const fy = (dy / dist) * force
+      dispX[pair.a] -= fx
+      dispY[pair.a] -= fy
+      dispX[pair.b] += fx
+      dispY[pair.b] += fy
+    }
+
+    for (let i = 0; i < count; i += 1) {
+      dispX[i] += (cx - positions[i].x) * 0.035
+      dispY[i] += (cy - positions[i].y) * 0.035
+      const length = Math.max(Math.hypot(dispX[i], dispY[i]), 0.01)
+      const move = Math.min(length, temperature)
+      positions[i].x += (dispX[i] / length) * move
+      positions[i].y += (dispY[i] / length) * move
+      positions[i].x = Math.max(50, Math.min(width - 50, positions[i].x))
+      positions[i].y = Math.max(40, Math.min(height - 40, positions[i].y))
+    }
+    temperature *= 0.985
+  }
+
+  return positions
+}
