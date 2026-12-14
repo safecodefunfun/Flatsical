@@ -44,6 +44,22 @@ export interface CanvasDoc {
   updatedAt: number
 }
 
+export interface MindMapNode {
+  id: string
+  parentId: string | null
+  text: string
+  collapsed: boolean
+}
+
+export interface MindMapDoc {
+  id: string
+  title: string
+  rootId: string
+  nodes: MindMapNode[]
+  createdAt: number
+  updatedAt: number
+}
+
 export interface Note {
   id: string
   title: string
@@ -64,9 +80,10 @@ export interface VaultData {
   notes: Note[]
   folders: Folder[]
   canvases: CanvasDoc[]
+  mindmaps: MindMapDoc[]
 }
 
-export type ViewMode = 'notes' | 'canvas' | 'graph'
+export type ViewMode = 'notes' | 'canvas' | 'mindmap' | 'graph'
 
 export const NODE_SHAPES: { shape: NodeShape; label: string }[] = [
   { shape: 'rect', label: '矩形' },

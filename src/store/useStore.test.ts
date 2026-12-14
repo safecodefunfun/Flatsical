@@ -135,6 +135,7 @@ describe('统一状态：画布与笔记', () => {
       version: 1,
       folders: [],
       canvases: [],
+      mindmaps: [],
       notes: [
         {
           id: 'note-imported',
@@ -151,5 +152,87 @@ describe('统一状态：画布与笔记', () => {
     expect(useStore.getState().data.notes).toHaveLength(before + 1)
     useStore.getState().mergeData(imported)
     expect(useStore.getState().data.notes).toHaveLength(before + 1)
+  })
+})
+
+describe('思维导图状态', () => {
+  it('创建模板后直接进入导图视图并选中中心主题', () => {
+    const mapId = useStore.getState().createMindMap()
+    const state = useStore.getState()
+    const mindmap = state.data.mindmaps.find((item) => item.id === mapId)!
+    expect(mindmap.nodes).toHaveLength(8)
+    expect(mindmap.nodes.find((node) => node.id === mindmap.rootId)!.text).toBe('中心主题')
+    expect(state.view).toBe('mindmap')
+    expect(state.activeMindMapId).toBe(mapId)
+    expect(state.selectedMindMapNodeId).toBe(mindmap.rootId)
+  })
+
+  it('添加子节点与同级节点并维护层级', () => {
+    useStore.getState().createMindMap()
+    const rootId = useStore.getState().selectedMindMapNodeId!
+    const childId = useStore.getState().addMindMapChild(rootId)!
+    expect(childId).toBeTruthy()
+    expect(useStore.getState().selectedMindMapNodeId).toBe(childId)
+
+    const siblingId = useStore.getState().addMindMapSibling(childId)!
+    const map = useStore.getState().data.mindmaps[0]
+    expect(map.nodes).toHaveLength(10)
+    const child = map.nodes.find((node) => node.id === childId)!
+    const sibling = map.nodes.find((node) => node.id === siblingId)!
+    expect(sibling.parentId).toBe(rootId)
+    expect(child.parentId).toBe(rootId)
+
+    useStore.getState().updateMindMapNodeText(siblingId, '新分支')
+    expect(
+      useStore.getState().data.mindmaps[0].nodes.find((node) => node.id === siblingId)!.text,
+    ).toBe('新分支')
+  })
+
+  it('删除节点会级联删除所有子主题并回到父级选择', () => {
+    useStore.getState().createMindMap()
+    const map = useStore.getState().data.mindmaps[0]
+    const target = map.nodes.find((node) => node.text === '关键想法')!
+    const before = map.nodes.length
+    useStore.getState().deleteMindMapNode(target.id)
+    const next = useStore.getState().data.mindmaps[0]
+    expect(next.nodes).toHaveLength(before - 3)
+    expect(next.nodes.some((node) => node.id === target.id)).toBe(false)
+    expect(useStore.getState().selectedMindMapNodeId).toBe(next.rootId)
+  })
+
+  it('折叠状态写入同一份数据，合并导入保留导图', () => {
+    useStore.getState().createMindMap()
+    const map = useStore.getState().data.mindmaps[0]
+    const target = map.nodes.find((node) => node.text === '行动计划')!
+    useStore.getState().toggleMindMapCollapse(target.id)
+    expect(
+      useStore
+        .getState()
+        .data.mindmaps[0].nodes.find((node) => node.id === target.id)!.collapsed,
+    ).toBe(true)
+
+    const imported: VaultData = {
+      version: 1,
+      folders: [],
+      notes: [],
+      canvases: [],
+      mindmaps: [
+        {
+          id: 'mindmap-imported',
+          title: '导入导图',
+          rootId: 'root-imported',
+          nodes: [
+            { id: 'root-imported', parentId: null, text: '导入主题', collapsed: false },
+          ],
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+    }
+    useStore.getState().mergeData(imported)
+    useStore.getState().mergeData(imported)
+    expect(
+      useStore.getState().data.mindmaps.filter((item) => item.id === 'mindmap-imported'),
+    ).toHaveLength(1)
   })
 })

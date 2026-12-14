@@ -7,6 +7,8 @@ import {
   type CanvasDoc,
   type CanvasEdge,
   type CanvasNode,
+  type MindMapDoc,
+  type MindMapNode,
   type NodeShape,
   type Note,
   type VaultData,
@@ -14,6 +16,7 @@ import {
 } from '../types'
 import { loadPersistedState } from './storage'
 import { resolveNote } from '../lib/markdown'
+import { createMindMapTemplate } from '../lib/mindmap'
 
 export type NoteMode = 'edit' | 'preview' | 'split'
 
@@ -34,6 +37,8 @@ interface StoreState {
   view: ViewMode
   activeNoteId: string | null
   activeCanvasId: string
+  activeMindMapId: string
+  selectedMindMapNodeId: string | null
   selectedNodeIds: string[]
   selectedEdgeId: string | null
   searchQuery: string
@@ -45,6 +50,8 @@ interface StoreState {
   setView: (view: ViewMode) => void
   setActiveNote: (noteId: string | null) => void
   setActiveCanvas: (canvasId: string) => void
+  setActiveMindMap: (mindMapId: string) => void
+  selectMindMapNode: (nodeId: string | null) => void
   setSearchQuery: (query: string) => void
   setActiveTag: (tag: string | null) => void
   setNoteMode: (mode: NoteMode) => void
@@ -91,6 +98,16 @@ interface StoreState {
   createNoteForNode: (nodeId: string) => string | null
   addNoteToCanvas: (noteId: string) => string | null
 
+  createMindMap: (title?: string) => string
+  renameMindMap: (mindMapId: string, title: string) => void
+  deleteMindMap: (mindMapId: string) => void
+  updateMindMap: (mindMapId: string, producer: (mindmap: MindMapDoc) => MindMapDoc) => void
+  addMindMapChild: (parentId: string) => string | null
+  addMindMapSibling: (nodeId: string) => string | null
+  updateMindMapNodeText: (nodeId: string, text: string) => void
+  toggleMindMapCollapse: (nodeId: string) => void
+  deleteMindMapNode: (nodeId: string) => void
+
   replaceData: (data: VaultData) => void
   mergeData: (data: VaultData) => void
 }
@@ -117,6 +134,32 @@ function uniqueNoteTitle(notes: Note[], base: string): string {
   let index = 2
   while (titles.has(`${base} ${index}`.toLowerCase())) index += 1
   return `${base} ${index}`
+}
+
+function uniqueMindMapTitle(mindmaps: MindMapDoc[], base: string): string {
+  const titles = new Set(mindmaps.map((mindmap) => mindmap.title))
+  if (!titles.has(base)) return base
+  let index = 2
+  while (titles.has(`${base} ${index}`)) index += 1
+  return `${base} ${index}`
+}
+
+function activeMindMapOf(state: StoreState): MindMapDoc | undefined {
+  return state.data.mindmaps.find((mindmap) => mindmap.id === state.activeMindMapId)
+}
+
+function firstExistingMindMapId(data: VaultData, preferred?: string): string {
+  if (preferred && data.mindmaps.some((mindmap) => mindmap.id === preferred)) return preferred
+  return data.mindmaps[0]?.id ?? ''
+}
+
+function replaceMindMap(data: VaultData, mindMapId: string, next: MindMapDoc): VaultData {
+  return {
+    ...data,
+    mindmaps: data.mindmaps.map((mindmap) =>
+      mindmap.id === mindMapId ? { ...next, updatedAt: Date.now() } : mindmap,
+    ),
+  }
 }
 
 function pushPast(history: Record<string, CanvasHistory>, canvasId: string, snapshot: CanvasDoc) {
@@ -150,6 +193,7 @@ function createEmptyCanvas(title: string): CanvasDoc {
 const persisted = loadPersistedState()
 const initialData = persisted?.data ?? createSeedData()
 const initialCanvasId = firstExistingCanvasId(initialData, persisted?.activeCanvasId)
+const initialMindMapId = firstExistingMindMapId(initialData, persisted?.activeMindMapId)
 const initialNoteId = persisted?.activeNoteId ?? initialData.notes[0]?.id ?? null
 
 export const useStore = create<StoreState>()((set, get) => ({
@@ -157,6 +201,9 @@ export const useStore = create<StoreState>()((set, get) => ({
   view: persisted?.view ?? 'notes',
   activeNoteId: initialNoteId,
   activeCanvasId: initialCanvasId,
+  activeMindMapId: initialMindMapId,
+  selectedMindMapNodeId:
+    initialData.mindmaps.find((mindmap) => mindmap.id === initialMindMapId)?.rootId ?? null,
   selectedNodeIds: [],
   selectedEdgeId: null,
   searchQuery: '',
@@ -169,6 +216,14 @@ export const useStore = create<StoreState>()((set, get) => ({
   setActiveNote: (noteId) => set({ activeNoteId: noteId }),
   setActiveCanvas: (canvasId) =>
     set({ activeCanvasId: canvasId, selectedNodeIds: [], selectedEdgeId: null }),
+  setActiveMindMap: (mindMapId) =>
+    set((state) => ({
+      activeMindMapId: mindMapId,
+      selectedMindMapNodeId:
+        state.data.mindmaps.find((mindmap) => mindmap.id === mindMapId)?.rootId ?? null,
+      view: 'mindmap',
+    })),
+  selectMindMapNode: (nodeId) => set({ selectedMindMapNodeId: nodeId }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setActiveTag: (activeTag) => set({ activeTag }),
   setNoteMode: (noteMode) => set({ noteMode }),
@@ -566,18 +621,169 @@ export const useStore = create<StoreState>()((set, get) => ({
     return node.id
   },
 
-  replaceData: (data) =>
-    set(() => ({
-      data,
+  createMindMap: (title) => {
+    const id = uid('mindmap')
+    set((state) => {
+      const mindmap = createMindMapTemplate(
+        Date.now(),
+        uniqueMindMapTitle(state.data.mindmaps, title?.trim() || '思维导图'),
+      )
+      mindmap.id = id
+      return {
+        data: { ...state.data, mindmaps: [...state.data.mindmaps, mindmap] },
+        activeMindMapId: id,
+        selectedMindMapNodeId: mindmap.rootId,
+        view: 'mindmap',
+      }
+    })
+    return id
+  },
+
+  renameMindMap: (mindMapId, title) =>
+    set((state) => ({
+      data: {
+        ...state.data,
+        mindmaps: state.data.mindmaps.map((mindmap) =>
+          mindmap.id === mindMapId
+            ? { ...mindmap, title: title.trim() || mindmap.title, updatedAt: Date.now() }
+            : mindmap,
+        ),
+      },
+    })),
+
+  deleteMindMap: (mindMapId) =>
+    set((state) => {
+      const mindmaps = state.data.mindmaps.filter((mindmap) => mindmap.id !== mindMapId)
+      const activeMindMapId =
+        state.activeMindMapId === mindMapId ? mindmaps[0]?.id ?? '' : state.activeMindMapId
+      const activeMap = mindmaps.find((mindmap) => mindmap.id === activeMindMapId)
+      return {
+        data: { ...state.data, mindmaps },
+        activeMindMapId,
+        selectedMindMapNodeId: activeMap?.rootId ?? null,
+      }
+    }),
+
+  updateMindMap: (mindMapId, producer) =>
+    set((state) => {
+      const mindmap = state.data.mindmaps.find((item) => item.id === mindMapId)
+      if (!mindmap) return {}
+      const next = producer(structuredClone(mindmap))
+      return { data: replaceMindMap(state.data, mindMapId, next) }
+    }),
+
+  addMindMapChild: (parentId) => {
+    const state = get()
+    const mindmap = activeMindMapOf(state)
+    if (!mindmap || !mindmap.nodes.some((node) => node.id === parentId)) return null
+    const id = uid('mmnode')
+    const node: MindMapNode = {
+      id,
+      parentId,
+      text: '新主题',
+      collapsed: false,
+    }
+    state.updateMindMap(mindmap.id, (current) => ({
+      ...current,
+      nodes: [
+        ...current.nodes.map((item) =>
+          item.id === parentId ? { ...item, collapsed: false } : item,
+        ),
+        node,
+      ],
+    }))
+    set({ selectedMindMapNodeId: id })
+    return id
+  },
+
+  addMindMapSibling: (nodeId) => {
+    const state = get()
+    const mindmap = activeMindMapOf(state)
+    const node = mindmap?.nodes.find((item) => item.id === nodeId)
+    if (!mindmap || !node) return null
+    if (!node.parentId) return get().addMindMapChild(node.id)
+    const id = uid('mmnode')
+    const sibling: MindMapNode = {
+      id,
+      parentId: node.parentId,
+      text: '新主题',
+      collapsed: false,
+    }
+    state.updateMindMap(mindmap.id, (current) => {
+      const nodes = [...current.nodes]
+      const index = nodes.findIndex((item) => item.id === nodeId)
+      nodes.splice(index >= 0 ? index + 1 : nodes.length, 0, sibling)
+      return { ...current, nodes }
+    })
+    set({ selectedMindMapNodeId: id })
+    return id
+  },
+
+  updateMindMapNodeText: (nodeId, text) => {
+    const state = get()
+    const mindmap = activeMindMapOf(state)
+    if (!mindmap) return
+    state.updateMindMap(mindmap.id, (current) => ({
+      ...current,
+      nodes: current.nodes.map((node) => (node.id === nodeId ? { ...node, text } : node)),
+    }))
+  },
+
+  toggleMindMapCollapse: (nodeId) => {
+    const state = get()
+    const mindmap = activeMindMapOf(state)
+    if (!mindmap) return
+    const hasChildren = mindmap.nodes.some((node) => node.parentId === nodeId)
+    if (!hasChildren) return
+    state.updateMindMap(mindmap.id, (current) => ({
+      ...current,
+      nodes: current.nodes.map((node) =>
+        node.id === nodeId ? { ...node, collapsed: !node.collapsed } : node,
+      ),
+    }))
+  },
+
+  deleteMindMapNode: (nodeId) => {
+    const state = get()
+    const mindmap = activeMindMapOf(state)
+    if (!mindmap) return
+    const node = mindmap.nodes.find((item) => item.id === nodeId)
+    if (!node || node.id === mindmap.rootId) return
+    const removed = new Set<string>([nodeId])
+    let changed = true
+    while (changed) {
+      changed = false
+      for (const item of mindmap.nodes) {
+        if (item.parentId && removed.has(item.parentId) && !removed.has(item.id)) {
+          removed.add(item.id)
+          changed = true
+        }
+      }
+    }
+    state.updateMindMap(mindmap.id, (current) => ({
+      ...current,
+      nodes: current.nodes.filter((item) => !removed.has(item.id)),
+    }))
+    set({ selectedMindMapNodeId: node.parentId ?? mindmap.rootId })
+  },
+
+  replaceData: (data) => {
+    const mindmaps = data.mindmaps ?? []
+    const firstMindMap = mindmaps[0]
+    set({
+      data: { ...data, mindmaps },
       view: 'notes',
       activeNoteId: data.notes[0]?.id ?? null,
       activeCanvasId: data.canvases[0]?.id ?? '',
+      activeMindMapId: firstMindMap?.id ?? '',
+      selectedMindMapNodeId: firstMindMap?.rootId ?? null,
       selectedNodeIds: [],
       selectedEdgeId: null,
       history: {},
       searchQuery: '',
       activeTag: null,
-    })),
+    })
+  },
 
   mergeData: (data) =>
     set((state) => {
@@ -605,10 +811,28 @@ export const useStore = create<StoreState>()((set, get) => ({
           canvases.push(canvas)
         }
       }
+      const mindMapIds = new Set(state.data.mindmaps.map((mindmap) => mindmap.id))
+      const mindmaps = [...state.data.mindmaps]
+      for (const mindmap of data.mindmaps ?? []) {
+        if (!mindMapIds.has(mindmap.id)) {
+          mindMapIds.add(mindmap.id)
+          mindmaps.push(mindmap)
+        }
+      }
+      const nextCanvasId = firstExistingCanvasId({ ...state.data, canvases }, state.activeCanvasId)
+      const nextMindMapId = firstExistingMindMapId(
+        { ...state.data, canvases, mindmaps },
+        state.activeMindMapId,
+      )
       return {
-        data: { ...state.data, notes, folders, canvases },
+        data: { ...state.data, notes, folders, canvases, mindmaps },
         activeNoteId: state.activeNoteId ?? notes[0]?.id ?? null,
-        activeCanvasId: firstExistingCanvasId({ ...state.data, canvases }, state.activeCanvasId),
+        activeCanvasId: nextCanvasId,
+        activeMindMapId: nextMindMapId,
+        selectedMindMapNodeId:
+          state.selectedMindMapNodeId ??
+          mindmaps.find((mindmap) => mindmap.id === nextMindMapId)?.rootId ??
+          null,
       }
     }),
 }))

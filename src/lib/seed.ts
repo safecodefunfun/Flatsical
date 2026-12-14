@@ -12,6 +12,7 @@ export function createSeedData(now = Date.now()): VaultData {
   return {
     version: 1,
     folders: [{ id: folderId, name: '开始', parentId: null }],
+    mindmaps: [],
     notes: [
       {
         id: noteWelcome,

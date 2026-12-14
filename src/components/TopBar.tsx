@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { buildVaultZip, canvasMarkdownFor, importVaultFiles, sanitizeFileName } from '../lib/vault'
+import { mindMapToMarkdown } from '../lib/mindmap'
 import { downloadBlob, downloadText } from '../lib/download'
 
 function today(): string {
@@ -12,6 +13,7 @@ export function TopBar() {
   const setView = useStore((state) => state.setView)
   const data = useStore((state) => state.data)
   const activeCanvasId = useStore((state) => state.activeCanvasId)
+  const activeMindMapId = useStore((state) => state.activeMindMapId)
   const replaceData = useStore((state) => state.replaceData)
   const mergeData = useStore((state) => state.mergeData)
   const notify = useStore((state) => state.notify)
@@ -20,6 +22,7 @@ export function TopBar() {
   const fileInput = useRef<HTMLInputElement>(null)
 
   const activeCanvas = data.canvases.find((canvas) => canvas.id === activeCanvasId)
+  const activeMindMap = data.mindmaps.find((mindmap) => mindmap.id === activeMindMapId)
 
   const exportZip = async () => {
     setMenuOpen(false)
@@ -53,6 +56,16 @@ export function TopBar() {
       `${sanitizeFileName(activeCanvas.title, '画布')}.md`,
     )
     notify('已导出当前画布 Markdown')
+  }
+
+  const exportMindMap = () => {
+    setMenuOpen(false)
+    if (!activeMindMap) return
+    downloadText(
+      mindMapToMarkdown(activeMindMap),
+      `${sanitizeFileName(activeMindMap.title, '思维导图')}.md`,
+    )
+    notify('已导出当前思维导图 Markdown')
   }
 
   const handleFiles = async (files: FileList | null) => {
@@ -102,6 +115,12 @@ export function TopBar() {
           画布 <span>{data.canvases.length}</span>
         </button>
         <button
+          className={`top-tab${view === 'mindmap' ? ' active' : ''}`}
+          onClick={() => setView('mindmap')}
+        >
+          导图 <span>{data.mindmaps.length}</span>
+        </button>
+        <button
           className={`top-tab${view === 'graph' ? ' active' : ''}`}
           onClick={() => setView('graph')}
         >
@@ -145,6 +164,9 @@ export function TopBar() {
                 <button onClick={exportJson}>完整 JSON 快照</button>
                 <button onClick={exportCanvas} disabled={!activeCanvas}>
                   当前画布 Markdown
+                </button>
+                <button onClick={exportMindMap} disabled={!activeMindMap}>
+                  当前导图 Markdown
                 </button>
               </div>
             </>

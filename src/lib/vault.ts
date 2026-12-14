@@ -1,8 +1,9 @@
 import JSZip from 'jszip'
 import type { CanvasDoc, Folder, Note, VaultData } from '../types'
-import { isValidVault } from '../store/storage'
+import { isValidVault, normalizeVault } from '../store/storage'
 import { canvasToMarkdown } from './canvasMarkdown'
 import { extractTags } from './markdown'
+import { mindMapToMarkdown } from './mindmap'
 import { uid } from './id'
 
 export function sanitizeFileName(name: string, fallback = '未命名'): string {
@@ -83,6 +84,19 @@ export async function buildVaultZip(data: VaultData): Promise<Blob> {
     zip.file(path, canvasMarkdownFor(data, canvas))
   }
 
+  const usedMindMapPaths = new Set<string>()
+  for (const mindmap of data.mindmaps ?? []) {
+    let base = `mindmaps/${sanitizeFileName(mindmap.title, '思维导图')}`
+    let path = `${base}.md`
+    let index = 2
+    while (usedMindMapPaths.has(path)) {
+      path = `${base} ${index}.md`
+      index += 1
+    }
+    usedMindMapPaths.add(path)
+    zip.file(path, mindMapToMarkdown(mindmap))
+  }
+
   zip.file('flatsical-vault.json', JSON.stringify(data, null, 2))
   zip.file(
     'README.md',
@@ -91,6 +105,7 @@ export async function buildVaultZip(data: VaultData): Promise<Blob> {
       '',
       '- `notes/`：每篇笔记一个 Markdown 文件，frontmatter 中包含 id / 标题 / 文件夹 / 标签 / 时间。',
       '- `canvases/`：每个画布一个可读的 Markdown 结构文件。',
+      '- `mindmaps/`：每个思维导图一个嵌套 Markdown 列表文件。',
       '- `flatsical-vault.json`：完整数据快照，可在 Flatsical 中导入以无损恢复。',
       '',
       `导出时间：${new Date().toISOString()}`,
@@ -198,7 +213,7 @@ export function markdownFilesToVault(
     })
   })
 
-  return { version: 1, notes, folders, canvases: [] }
+  return { version: 1, notes, folders, canvases: [], mindmaps: [] }
 }
 
 async function readZip(file: File): Promise<VaultData> {
@@ -206,7 +221,7 @@ async function readZip(file: File): Promise<VaultData> {
   const snapshot = zip.file('flatsical-vault.json')
   if (snapshot) {
     const parsed = JSON.parse(await snapshot.async('text')) as unknown
-    if (isValidVault(parsed)) return parsed
+    if (isValidVault(parsed)) return normalizeVault(parsed)
   }
   const entries = Object.values(zip.files).filter(
     (entry) => !entry.dir && /\.(md|markdown|txt)$/i.test(entry.name),
@@ -236,10 +251,13 @@ export async function importVaultFiles(files: File[]): Promise<ImportOutcome> {
   if (jsonFile) {
     const parsed = JSON.parse(await jsonFile.text()) as unknown
     if (!isValidVault(parsed)) throw new Error('JSON 不是有效的 Flatsical 知识库快照')
+    const data = normalizeVault(parsed)
     return {
-      data: parsed,
+      data,
       mode: 'replace',
-      message: `已恢复知识库：${parsed.notes.length} 篇笔记、${parsed.canvases.length} 个画布`,
+      message: `已恢复知识库：${data.notes.length} 篇笔记、${data.canvases.length} 个画布、${
+        data.mindmaps?.length ?? 0
+      } 张思维导图`,
     }
   }
 

@@ -1,5 +1,5 @@
 import type { VaultData, ViewMode } from '../types'
-import type { Note, CanvasDoc, Folder } from '../types'
+import type { Note, CanvasDoc, Folder, MindMapDoc } from '../types'
 
 export const STORAGE_KEY = 'flatsical:v1'
 
@@ -7,6 +7,7 @@ export interface PersistedState {
   data: VaultData
   activeNoteId: string | null
   activeCanvasId: string
+  activeMindMapId: string
   view: ViewMode
 }
 
@@ -17,6 +18,12 @@ export interface PersistSource {
 
 function hasArray(value: unknown): value is unknown[] {
   return Array.isArray(value)
+}
+
+/** 兼容旧版本快照：缺少 mindmaps 时补齐为空数组。 */
+export function normalizeVault(data: VaultData): VaultData {
+  const raw = data as VaultData & { mindmaps?: MindMapDoc[] }
+  return { ...data, mindmaps: Array.isArray(raw.mindmaps) ? raw.mindmaps : [] }
 }
 
 export function isValidVault(value: unknown): value is VaultData {
@@ -45,7 +52,18 @@ export function isValidVault(value: unknown): value is VaultData {
       hasArray((canvas as CanvasDoc).nodes) &&
       hasArray((canvas as CanvasDoc).edges),
   )
-  return notesOk && foldersOk && canvasesOk
+  const mindmapsOk =
+    vault.mindmaps === undefined ||
+    (hasArray(vault.mindmaps) &&
+      vault.mindmaps.every(
+        (mindmap) =>
+          mindmap &&
+          typeof (mindmap as MindMapDoc).id === 'string' &&
+          typeof (mindmap as MindMapDoc).title === 'string' &&
+          typeof (mindmap as MindMapDoc).rootId === 'string' &&
+          hasArray((mindmap as MindMapDoc).nodes),
+      ))
+  return notesOk && foldersOk && canvasesOk && mindmapsOk
 }
 
 export function loadPersistedState(): PersistedState | null {
@@ -55,18 +73,25 @@ export function loadPersistedState(): PersistedState | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<PersistedState>
     if (!isValidVault(parsed.data)) return null
-    const data = parsed.data
+    const data = normalizeVault(parsed.data)
     const activeCanvasId =
       data.canvases.find((canvas) => canvas.id === parsed.activeCanvasId)?.id ??
       data.canvases[0]?.id ??
       ''
+    const activeMindMapId =
+      data.mindmaps.find((mindmap) => mindmap.id === parsed.activeMindMapId)?.id ??
+      data.mindmaps[0]?.id ??
+      ''
     const activeNoteId =
       data.notes.find((note) => note.id === parsed.activeNoteId)?.id ?? null
     const view: ViewMode =
-      parsed.view === 'canvas' || parsed.view === 'graph' || parsed.view === 'notes'
+      parsed.view === 'canvas' ||
+      parsed.view === 'mindmap' ||
+      parsed.view === 'graph' ||
+      parsed.view === 'notes'
         ? parsed.view
         : 'notes'
-    return { data, activeNoteId, activeCanvasId, view }
+    return { data, activeNoteId, activeCanvasId, activeMindMapId, view }
   } catch {
     return null
   }
@@ -81,6 +106,7 @@ export function savePersistedState(state: PersistedState): void {
         data: state.data,
         activeNoteId: state.activeNoteId,
         activeCanvasId: state.activeCanvasId,
+        activeMindMapId: state.activeMindMapId,
         view: state.view,
       }),
     )

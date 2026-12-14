@@ -28,6 +28,16 @@ Flatsical 是一个**本地优先**的 Web 应用，把「Whimsical 式无限画
 | 删除 | `Delete` / `Backspace` |
 | 取消选择 / 退出编辑 | `Esc` |
 
+### 思维导图
+
+- 顶部「导图」入口 + 侧栏模板卡片，一键生成带中心主题和 4 个一级分支的可编辑导图，无需手动建节点。
+- 节点位置由层级自动计算：中心主题居中，一级分支左右展开，子主题继续向外排列，不支持自由拖拽定位。
+- `Tab` 新增子节点、`Enter` 新增同级节点、`Delete` 删除节点及其子树、双击或 `F2` 编辑文本。
+- 分支可折叠 / 展开，折叠后隐藏子树并显示隐藏主题数量。
+- 支持滚轮缩放、拖拽平移与一键适配内容。
+- 导出为嵌套 Markdown 列表（折叠的分支也会完整导出）。
+- 与画布、笔记共用同一份本地数据、自动保存、ZIP/JSON 导入导出。
+
 ### 本地知识库
 
 - Markdown 笔记的新建、编辑、删除，支持编辑 / 分栏 / 预览三种模式。
@@ -95,13 +105,22 @@ npm run test      # 运行 Vitest 单元测试
 5. 工具栏「添加到画布」把当前笔记作为节点放到当前画布。
 6. 右侧检查器查看反向链接、出链与关联画布。
 
+### 思维导图
+
+1. 顶部切换到「导图」，点击侧栏的「思维导图模板」卡片即可创建。
+2. 选中主题后按 `Tab` 新增子节点，按 `Enter` 新增同级节点；新节点会自动进入编辑状态。
+3. 双击节点编辑文本，点击节点外侧的 `−` / `+N` 按钮折叠或展开分支。
+4. 滚轮缩放、拖动空白平移，右下角可适配内容；右上角可导出嵌套 Markdown 列表。
+5. 导图与画布、笔记一样自动保存在本地，并随知识库一起导入导出。
+
 ### 导入 / 导出
 
 右上角「导出 ▾」提供三种方式：
 
-- **知识库 ZIP（Markdown）**：`notes/` 下按文件夹层级导出每篇笔记的 `.md`（包含 id、标题、文件夹、标签、时间的 frontmatter）；`canvases/` 下导出画布 Markdown；同时包含 `flatsical-vault.json` 完整快照。
+- **知识库 ZIP（Markdown）**：`notes/` 下按文件夹层级导出每篇笔记的 `.md`（包含 id、标题、文件夹、标签、时间的 frontmatter）；`canvases/` 下导出画布 Markdown；`mindmaps/` 下导出思维导图的嵌套 Markdown 列表；同时包含 `flatsical-vault.json` 完整快照。
 - **完整 JSON 快照**：用于无损备份与恢复。
 - **当前画布 Markdown**：单画布结构导出。
+- **当前导图 Markdown**：思维导图嵌套列表导出。
 
 「导入」支持：
 
@@ -128,6 +147,7 @@ src/
   lib/
     markdown.ts               # 双链/标签解析、反向链接、搜索、remark 插件
     canvasMarkdown.ts         # 画布 → Markdown
+    mindmap.ts                # 思维导图模板、层级自动布局、嵌套 Markdown 导出
     vault.ts                  # ZIP/JSON/Markdown 导入导出
     graph.ts                  # 笔记关系图构建与力导向布局
     geometry.ts               # 锚点、曲线、边界计算
@@ -137,6 +157,10 @@ src/
       CanvasModule.tsx        # 画布布局、标题、导出入口
       CanvasStage.tsx         # 无限画布交互（缩放/平移/拖动/缩放节点/连线）
       CanvasInspector.tsx     # 节点、连线检查器
+    mindmap/
+      MindMapModule.tsx       # 导图布局、标题、Markdown 导出
+      MindMapStage.tsx        # 自动布局导图交互（快捷键/折叠/缩放平移）
+      MindMapInspector.tsx    # 主题编辑、增删与快捷键说明
     notes/
       NotesModule.tsx         # 笔记编辑、预览、反向链接面板
     graph/
@@ -144,6 +168,7 @@ src/
   components/
     TopBar.tsx                # 全局导航、导入导出
     Sidebar.tsx               # 笔记目录树 / 画布列表
+    MindMapSidebar.tsx        # 思维导图模板入口与导图列表
     MarkdownPreview.tsx       # Markdown 渲染与双链/画布嵌入
     CanvasThumbnail.tsx       # 画布缩略图
 ```
@@ -154,7 +179,7 @@ src/
 npm run test
 ```
 
-当前覆盖 30 个单元测试，包括：
+当前覆盖 38 个单元测试，包括：
 
 - 双链、别名、画布嵌入、标签解析与代码块忽略
 - 反向链接、标题大小写匹配、全文搜索与字数统计
@@ -163,12 +188,15 @@ npm run test
 - 撤销/重做、拖动历史、删除级联、复制、连线去重
 - 笔记与画布联动、笔记删除后清理节点关联、合并导入
 - Markdown frontmatter、目录恢复、JSON / 多 Markdown 导入
+- 思维导图模板结构、左右层级布局、折叠隐藏子树、嵌套 Markdown 导出
+- 导图子节点/同级节点新增、级联删除、折叠状态与合并导入
 
 ## 已知限制
 
 - 本地单用户应用，无账号、后端与多设备同步。
 - 数据容量受浏览器 `localStorage` 限制；超大画布或大量笔记时渲染性能会下降。
 - 关系图谱使用轻量力导向布局，适合中小规模知识库，未做大规模图布局优化。
+- 思维导图按层级自动布局，按设计不支持自由拖拽节点位置。
 - Markdown 导入仅解析简单 `key: value` frontmatter，不覆盖完整 YAML 特性。
 - 暂不支持图片/附件上传、协同编辑、画布内嵌网页等能力。
 - 当前环境无法访问用户本机安装的 Whimsical（也无 REA MCP），画布交互按 Whimsical 公开的典型交互实现功能等价版本，未做任何代码级逆向。
