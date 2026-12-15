@@ -74,7 +74,14 @@ function NoteEditor({ note }: { note: Note }) {
           className="note-title-input"
           value={note.title}
           placeholder="笔记标题"
-          onChange={(event) => updateNote(note.id, { title: event.target.value })}
+          onChange={(event) => {
+            // 组合输入期间不回写：Firefox 的拼音预览不在 value 里，重渲染会清空候选。
+            if ((event.nativeEvent as InputEvent).isComposing) return
+            updateNote(note.id, { title: event.target.value })
+          }}
+          onCompositionEnd={(event) => {
+            updateNote(note.id, { title: event.currentTarget.value })
+          }}
         />
         <div className="note-meta-row">
           <label className="select-label">
@@ -177,8 +184,16 @@ function NoteEditor({ note }: { note: Note }) {
             value={note.content}
             spellCheck={false}
             placeholder="用 Markdown 开始写作…&#10;&#10;试试输入 [[另一篇笔记]] 或 #标签"
-            onChange={(event) => updateNote(note.id, { content: event.target.value })}
+            onChange={(event) => {
+              // 组合输入期间不回写：Firefox 的拼音预览不在 value 里，重渲染会清空候选。
+              if ((event.nativeEvent as InputEvent).isComposing) return
+              updateNote(note.id, { content: event.target.value })
+            }}
+            onCompositionEnd={(event) => {
+              updateNote(note.id, { content: event.currentTarget.value })
+            }}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return
               if (event.key === 'Tab') {
                 event.preventDefault()
                 insertAtCursor('  ')

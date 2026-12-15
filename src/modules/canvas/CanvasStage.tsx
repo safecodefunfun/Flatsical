@@ -661,9 +661,17 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
                     autoFocus
                     value={node.text}
                     onPointerDown={(event) => event.stopPropagation()}
-                    onChange={(event) => updateNode(node.id, { text: event.target.value }, false)}
+                    onChange={(event) => {
+                      // 组合输入期间不回写，避免 Firefox 的拼音预览被重渲染清空。
+                      if ((event.nativeEvent as InputEvent).isComposing) return
+                      updateNode(node.id, { text: event.target.value }, false)
+                    }}
+                    onCompositionEnd={(event) => {
+                      updateNode(node.id, { text: event.currentTarget.value }, false)
+                    }}
                     onBlur={() => setEditingNodeId(null)}
                     onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return
                       if (event.key === 'Escape') {
                         event.currentTarget.blur()
                       }

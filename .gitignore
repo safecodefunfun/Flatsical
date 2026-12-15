@@ -8,3 +8,5 @@ dist-ssr/
 .idea/
 .e2e.mjs
 .dbg.mjs
+*.zip
+tsconfig.tsbuildinfo

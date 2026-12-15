@@ -66,6 +66,7 @@ export function MindMapSidebar() {
                     setRenamingId(null)
                   }}
                   onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return
                     if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
                   }}
                 />

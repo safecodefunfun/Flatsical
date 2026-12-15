@@ -271,12 +271,20 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
                     value={editingNode.text}
                     onFocus={(event) => event.currentTarget.select()}
                     onPointerDown={(event) => event.stopPropagation()}
-                    onChange={(event) => updateText(node.id, event.target.value)}
+                    onChange={(event) => {
+                      // 组合输入期间不回写，避免 Firefox 的拼音预览被重渲染清空。
+                      if ((event.nativeEvent as InputEvent).isComposing) return
+                      updateText(node.id, event.target.value)
+                    }}
+                    onCompositionEnd={(event) => {
+                      updateText(node.id, event.currentTarget.value)
+                    }}
                     onBlur={() => {
                       setEditingNodeId(null)
                       if (!editingNode.text.trim()) updateText(node.id, '未命名主题')
                     }}
                     onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return
                       if (event.key === 'Escape') {
                         event.preventDefault()
                         event.currentTarget.blur()

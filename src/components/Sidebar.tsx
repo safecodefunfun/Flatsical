@@ -47,6 +47,7 @@ function FolderRow({
             defaultValue={folder.name}
             onBlur={(event) => onFinishRename(folder.id, event.target.value)}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return
               if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
               if (event.key === 'Escape') onFinishRename(folder.id, folder.name)
             }}
@@ -174,7 +175,14 @@ export function NotesSidebar() {
         <input
           value={searchQuery}
           placeholder="搜索标题与正文…"
-          onChange={(event) => setSearchQuery(event.target.value)}
+          onChange={(event) => {
+            // 组合输入期间不回写：Firefox 的拼音预览不在 value 里，重渲染会清空候选。
+            if ((event.nativeEvent as InputEvent).isComposing) return
+            setSearchQuery(event.target.value)
+          }}
+          onCompositionEnd={(event) => {
+            setSearchQuery(event.currentTarget.value)
+          }}
         />
         {searchQuery && (
           <button className="search-clear" title="清除搜索" onClick={() => setSearchQuery('')}>
@@ -306,6 +314,7 @@ export function CanvasSidebar() {
                     setRenamingId(null)
                   }}
                   onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return
                     if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
                   }}
                 />
