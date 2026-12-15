@@ -69,4 +69,35 @@ describe('思维导图模板与布局', () => {
     expect(markdown).toContain('    - 值得探索的方向')
     expect(markdown).toContain('  - 背景与目标')
   })
+
+  it('布局方向：仅右侧 / 仅左侧', () => {
+    const { map } = setup()
+    const rightOnly = layoutMindMap(map, { direction: 'right' })
+    const rightBranches = rightOnly.nodes.filter((node) => node.depth === 1)
+    expect(rightBranches).toHaveLength(4)
+    expect(rightBranches.every((node) => node.side === 'right')).toBe(true)
+
+    const leftOnly = layoutMindMap(map, { direction: 'left' })
+    const leftBranches = leftOnly.nodes.filter((node) => node.depth === 1)
+    expect(leftBranches).toHaveLength(4)
+    expect(leftBranches.every((node) => node.side === 'left')).toBe(true)
+  })
+
+  it('长主题节点高度随文本增长（最多 3 行）', () => {
+    const { map, childrenOfRoot } = setup()
+    const longMap = {
+      ...map,
+      nodes: map.nodes.map((node) =>
+        node.id === childrenOfRoot[0].id
+          ? { ...node, text: '这是一个特别特别长的主题文本用来验证节点高度会自动增长' }
+          : node,
+      ),
+    }
+    const shortLayout = layoutMindMap(map)
+    const longLayout = layoutMindMap(longMap)
+    const shortNode = shortLayout.nodes.find((node) => node.id === childrenOfRoot[0].id)!
+    const longNode = longLayout.nodes.find((node) => node.id === childrenOfRoot[0].id)!
+    expect(longNode.height).toBeGreaterThan(shortNode.height)
+    expect(longNode.height).toBeLessThanOrEqual(3 * 19 + 16)
+  })
 })

@@ -6,7 +6,16 @@ const ROOT_HEIGHT = 60
 const DEPTH_WIDTHS = [190, 160, 146, 136]
 const DEPTH_HEIGHTS = [60, 44, 40, 38]
 const H_GAP = 42
-const ROW_SLOT = 64
+const ROW_SLOT = 78
+const TEXT_LINE_HEIGHT = 19
+const TEXT_V_PADDING = 16
+
+export type MindMapDirection = 'both' | 'right' | 'left'
+
+export interface MindMapLayoutOptions {
+  /** 布局方向：左右分叉（默认）、仅右侧、仅左侧。 */
+  direction?: MindMapDirection
+}
 
 function widthAt(depth: number): number {
   return DEPTH_WIDTHS[Math.min(depth, DEPTH_WIDTHS.length - 1)]
@@ -14,6 +23,24 @@ function widthAt(depth: number): number {
 
 function heightAt(depth: number): number {
   return DEPTH_HEIGHTS[Math.min(depth, DEPTH_HEIGHTS.length - 1)]
+}
+
+/** 粗略估算文本行数（1–3 行），用于让节点高度随内容增长。 */
+function textLineCount(text: string, width: number, fontSize: number): number {
+  const usable = Math.max(width - 24, 40)
+  let units = 0
+  for (const char of text) {
+    units += /[\u3000-\u9fff\uff00-\uffef]/.test(char) ? fontSize : fontSize * 0.56
+  }
+  if (units === 0) return 1
+  return Math.min(3, Math.max(1, Math.ceil(units / usable)))
+}
+
+function nodeHeightAt(depth: number, text: string): number {
+  const base = heightAt(depth)
+  const fontSize = depth === 0 ? 17 : depth === 1 ? 13 : 12
+  const lines = textLineCount(text || '未命名主题', widthAt(depth), fontSize)
+  return Math.max(base, lines * TEXT_LINE_HEIGHT + TEXT_V_PADDING)
 }
 
 export interface MindMapLayoutNode {
@@ -76,7 +103,8 @@ function edgePath(
  * 思维导图自动布局：根节点居中，一级分支左右分开，子树按叶子槽位纵向排布。
  * 节点位置完全由层级推导，不支持自由拖拽。
  */
-export function layoutMindMap(doc: MindMapDoc): MindMapLayout {
+export function layoutMindMap(doc: MindMapDoc, options: MindMapLayoutOptions = {}): MindMapLayout {
+  const direction = options.direction ?? 'both'
   const byId = new Map(doc.nodes.map((node) => [node.id, node]))
   const root = byId.get(doc.rootId)
   if (!root) {
@@ -99,8 +127,14 @@ export function layoutMindMap(doc: MindMapDoc): MindMapLayout {
   const allRootChildren = childrenOf.get(root.id) ?? []
   const rootChildren = root.collapsed ? [] : allRootChildren
   const splitIndex = Math.max(1, Math.ceil(rootChildren.length / 2))
-  const rightBranches = rootChildren.slice(0, splitIndex)
-  const leftBranches = rootChildren.slice(splitIndex)
+  const rightBranches =
+    direction === 'left' ? [] : direction === 'right' ? rootChildren : rootChildren.slice(0, splitIndex)
+  const leftBranches =
+    direction === 'both'
+      ? rootChildren.slice(splitIndex)
+      : direction === 'left'
+        ? rootChildren
+        : []
 
   const maxDepth = Math.max(...doc.nodes.map((node) => {
     let depth = 0
@@ -143,7 +177,7 @@ export function layoutMindMap(doc: MindMapDoc): MindMapLayout {
       if (visiting.has(node.id)) return cursorY
       visiting.add(node.id)
       const width = widthAt(depth)
-      const height = heightAt(depth)
+      const height = nodeHeightAt(depth, node.text)
       const allChildren = childrenOf.get(node.id) ?? []
       const children = node.collapsed ? [] : allChildren
       let centerY: number
@@ -197,7 +231,7 @@ export function layoutMindMap(doc: MindMapDoc): MindMapLayout {
     x: -ROOT_WIDTH / 2,
     y: -ROOT_HEIGHT / 2,
     width: ROOT_WIDTH,
-    height: ROOT_HEIGHT,
+    height: nodeHeightAt(0, root.text),
     hasChildren: allRootChildren.length > 0,
     childCount: allRootChildren.length,
   })

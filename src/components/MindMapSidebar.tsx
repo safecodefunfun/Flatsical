@@ -12,6 +12,7 @@ export function MindMapSidebar() {
   const createMindMap = useStore((state) => state.createMindMap)
   const renameMindMap = useStore((state) => state.renameMindMap)
   const deleteMindMap = useStore((state) => state.deleteMindMap)
+  const setSidebarOpen = useStore((state) => state.setSidebarOpen)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const menuAnchor = useRef<HTMLButtonElement | null>(null)
@@ -59,7 +60,10 @@ export function MindMapSidebar() {
               type="button"
               className="list-item-main"
               aria-current={mindmap.id === activeMindMapId ? 'true' : undefined}
-              onClick={() => setActiveMindMap(mindmap.id)}
+              onClick={() => {
+                setActiveMindMap(mindmap.id)
+                if (window.innerWidth < 1024) setSidebarOpen(false)
+              }}
             >
               <Icon name="mindmap" />
               <span className="list-item-body">

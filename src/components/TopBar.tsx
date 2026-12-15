@@ -29,6 +29,9 @@ export function AppHeader() {
   const activeMindMapId = useStore((state) => state.activeMindMapId)
   const inspectorOpen = useStore((state) => state.inspectorOpen)
   const toggleInspector = useStore((state) => state.toggleInspector)
+  const openPalette = useStore((state) => state.openPalette)
+  const sidebarOpen = useStore((state) => state.sidebarOpen)
+  const toggleSidebar = useStore((state) => state.toggleSidebar)
   const renameCanvas = useStore((state) => state.renameCanvas)
   const renameMindMap = useStore((state) => state.renameMindMap)
   const notify = useStore((state) => state.notify)
@@ -150,6 +153,27 @@ export function AppHeader() {
 
       <div className="top-actions">
         <SaveStatus onExportBackup={exportJson} />
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="命令面板"
+          title="命令面板 (⌘K)"
+          onClick={openPalette}
+        >
+          <Icon name="search" />
+        </button>
+        {view !== 'graph' && (
+          <button
+            type="button"
+            className={`icon-btn top-sidebar-toggle${sidebarOpen ? ' is-active' : ''}`}
+            aria-label={sidebarOpen ? '收起侧栏' : '展开侧栏'}
+            aria-pressed={sidebarOpen}
+            title="收起 / 展开侧栏 (⌘\\)"
+            onClick={toggleSidebar}
+          >
+            <Icon name="sidebar" />
+          </button>
+        )}
         {view !== 'graph' && (
           <button
             type="button"

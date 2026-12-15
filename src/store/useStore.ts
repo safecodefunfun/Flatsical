@@ -16,7 +16,8 @@ import {
 } from '../types'
 import { loadPersistedState, type SaveStatus } from './storage'
 import { resolveNote } from '../lib/markdown'
-import { createMindMapTemplate } from '../lib/mindmap'
+import { createMindMapTemplate, type MindMapDirection } from '../lib/mindmap'
+import { anchorPoint, edgeMidpoint, nearestAnchor } from '../lib/geometry'
 import { applyTheme, loadPrefs, savePrefs, type Prefs, type ThemeMode } from '../lib/prefs'
 
 export type NoteMode = 'edit' | 'preview' | 'split'
@@ -24,6 +25,16 @@ export type NoteMode = 'edit' | 'preview' | 'split'
 interface CanvasHistory {
   past: CanvasDoc[]
   future: CanvasDoc[]
+}
+
+interface MindMapHistory {
+  past: MindMapDoc[]
+  future: MindMapDoc[]
+}
+
+export interface RecentItem {
+  kind: 'note' | 'canvas' | 'mindmap'
+  id: string
 }
 
 const HISTORY_LIMIT = 60
@@ -83,6 +94,10 @@ interface StoreState {
   saveStatus: SaveStatus
   dialog: DialogRequest | null
   undoSnapshot: UndoSnapshot | null
+  paletteOpen: boolean
+  recentItems: RecentItem[]
+  mindmapHistory: Record<string, MindMapHistory>
+  mindmapDirection: MindMapDirection
 
   setView: (view: ViewMode) => void
   setActiveNote: (noteId: string | null) => void
@@ -92,6 +107,12 @@ interface StoreState {
   setSearchQuery: (query: string) => void
   setActiveTag: (tag: string | null) => void
   setNoteMode: (mode: NoteMode) => void
+  openPalette: () => void
+  closePalette: () => void
+  setMindmapDirection: (direction: MindMapDirection) => void
+  pushMindMapHistory: (mindMapId?: string) => void
+  undoMindMap: (mindMapId?: string) => void
+  redoMindMap: (mindMapId?: string) => void
   notify: (
     message: string,
     options?: { tone?: ToastState['tone']; action?: ToastAction | null; duration?: number },
@@ -101,6 +122,7 @@ interface StoreState {
   closeDialog: () => void
   setTheme: (theme: ThemeMode) => void
   toggleSidebar: () => void
+  setSidebarOpen: (open: boolean) => void
   toggleInspector: (view?: ViewMode) => void
   toggleFolder: (folderId: string) => void
   setSaveStatus: (status: SaveStatus) => void
@@ -141,6 +163,12 @@ interface StoreState {
     from: { nodeId: string; anchor: AnchorSide },
     to: { nodeId: string; anchor: AnchorSide },
   ) => boolean
+  updateEdge: (
+    edgeId: string,
+    patch: Partial<Pick<CanvasEdge, 'label' | 'from' | 'to'>>,
+    recordHistory?: boolean,
+  ) => void
+  splitEdge: (edgeId: string) => string | null
   deleteSelected: () => void
   duplicateSelected: () => void
   setNodeNote: (nodeId: string, noteId: string | null, recordHistory?: boolean) => void
@@ -262,6 +290,14 @@ function snapshotOf(state: StoreState): UndoSnapshot {
   }
 }
 
+const RECENT_LIMIT = 12
+
+/** 最近访问列表：同对象去重后置顶，供命令面板排序。 */
+function pushRecent(items: RecentItem[], item: RecentItem): RecentItem[] {
+  const rest = items.filter((entry) => !(entry.kind === item.kind && entry.id === item.id))
+  return [item, ...rest].slice(0, RECENT_LIMIT)
+}
+
 export const useStore = create<StoreState>()((set, get) => ({
   data: initialData,
   view: persisted?.view ?? 'notes',
@@ -287,22 +323,42 @@ export const useStore = create<StoreState>()((set, get) => ({
   saveStatus: 'idle',
   dialog: null,
   undoSnapshot: null,
+  paletteOpen: false,
+  recentItems: initialNoteId ? [{ kind: 'note', id: initialNoteId }] : [],
+  mindmapHistory: {},
+  mindmapDirection: initialPrefs.mindmapDirection,
 
   setView: (view) => set({ view }),
-  setActiveNote: (noteId) => set({ activeNoteId: noteId }),
+  setActiveNote: (noteId) =>
+    set((state) => ({
+      activeNoteId: noteId,
+      recentItems: noteId ? pushRecent(state.recentItems, { kind: 'note', id: noteId }) : state.recentItems,
+    })),
   setActiveCanvas: (canvasId) =>
-    set({ activeCanvasId: canvasId, selectedNodeIds: [], selectedEdgeId: null }),
+    set((state) => ({
+      activeCanvasId: canvasId,
+      selectedNodeIds: [],
+      selectedEdgeId: null,
+      recentItems: pushRecent(state.recentItems, { kind: 'canvas', id: canvasId }),
+    })),
   setActiveMindMap: (mindMapId) =>
     set((state) => ({
       activeMindMapId: mindMapId,
       selectedMindMapNodeId:
         state.data.mindmaps.find((mindmap) => mindmap.id === mindMapId)?.rootId ?? null,
       view: 'mindmap',
+      recentItems: pushRecent(state.recentItems, { kind: 'mindmap', id: mindMapId }),
     })),
   selectMindMapNode: (nodeId) => set({ selectedMindMapNodeId: nodeId }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setActiveTag: (activeTag) => set({ activeTag }),
   setNoteMode: (noteMode) => set({ noteMode }),
+  openPalette: () => set({ paletteOpen: true }),
+  closePalette: () => set({ paletteOpen: false }),
+  setMindmapDirection: (mindmapDirection) => {
+    persistPrefs({ mindmapDirection })
+    set({ mindmapDirection })
+  },
 
   notify: (message, options) => {
     toastSeq += 1
@@ -329,6 +385,11 @@ export const useStore = create<StoreState>()((set, get) => ({
 
   toggleSidebar: () => {
     const sidebarOpen = !get().sidebarOpen
+    persistPrefs({ sidebarOpen })
+    set({ sidebarOpen })
+  },
+
+  setSidebarOpen: (sidebarOpen) => {
     persistPrefs({ sidebarOpen })
     set({ sidebarOpen })
   },
@@ -402,6 +463,7 @@ export const useStore = create<StoreState>()((set, get) => ({
         activeNoteId: id,
         view: 'notes',
         searchQuery: '',
+        recentItems: pushRecent(state.recentItems, { kind: 'note', id }),
       }
     })
     return id
@@ -510,6 +572,7 @@ export const useStore = create<StoreState>()((set, get) => ({
         view: 'canvas',
         selectedNodeIds: [],
         selectedEdgeId: null,
+        recentItems: pushRecent(state.recentItems, { kind: 'canvas', id }),
       }
     })
     return id
@@ -692,6 +755,69 @@ export const useStore = create<StoreState>()((set, get) => ({
     return true
   },
 
+  updateEdge: (edgeId, patch, recordHistory = false) => {
+    const state = get()
+    const canvas = activeCanvasOf(state)
+    if (!canvas) return
+    state.updateCanvas(
+      canvas.id,
+      (current) => ({
+        ...current,
+        edges: current.edges.map((edge) => (edge.id === edgeId ? { ...edge, ...patch } : edge)),
+      }),
+      recordHistory,
+    )
+  },
+
+  splitEdge: (edgeId) => {
+    const state = get()
+    const canvas = activeCanvasOf(state)
+    if (!canvas) return null
+    const edge = canvas.edges.find((item) => item.id === edgeId)
+    if (!edge) return null
+    const fromNode = canvas.nodes.find((node) => node.id === edge.from.nodeId)
+    const toNode = canvas.nodes.find((node) => node.id === edge.to.nodeId)
+    if (!fromNode || !toNode) return null
+    const fromPoint = anchorPoint(fromNode, edge.from.anchor)
+    const toPoint = anchorPoint(toNode, edge.to.anchor)
+    const middle = edgeMidpoint(fromPoint, edge.from.anchor, toPoint, edge.to.anchor)
+    const nodeId = uid('node')
+    const node: CanvasNode = {
+      id: nodeId,
+      shape: 'rounded',
+      x: Math.round(middle.x - 80),
+      y: Math.round(middle.y - 40),
+      width: 160,
+      height: 80,
+      text: '新节点',
+      color: 'default',
+      noteId: null,
+    }
+    const nextEdges: CanvasEdge[] = [
+      {
+        ...edge,
+        to: { nodeId, anchor: nearestAnchor(node, fromPoint) },
+      },
+      {
+        id: uid('edge'),
+        from: { nodeId, anchor: nearestAnchor(node, toPoint) },
+        to: { ...edge.to },
+        label: '',
+      },
+    ]
+    state.updateCanvas(
+      canvas.id,
+      (current) => ({
+        ...current,
+        nodes: [...current.nodes, node],
+        edges: current.edges.flatMap((item) => (item.id === edgeId ? nextEdges : [item])),
+      }),
+      true,
+    )
+    set({ selectedNodeIds: [nodeId], selectedEdgeId: null })
+    return nodeId
+  },
+
   deleteSelected: () => {
     const state = get()
     const canvas = activeCanvasOf(state)
@@ -812,6 +938,7 @@ export const useStore = create<StoreState>()((set, get) => ({
         activeMindMapId: id,
         selectedMindMapNodeId: mindmap.rootId,
         view: 'mindmap',
+        recentItems: pushRecent(state.recentItems, { kind: 'mindmap', id }),
       }
     })
     return id
@@ -863,6 +990,7 @@ export const useStore = create<StoreState>()((set, get) => ({
     const state = get()
     const mindmap = activeMindMapOf(state)
     if (!mindmap || !mindmap.nodes.some((node) => node.id === parentId)) return null
+    state.pushMindMapHistory(mindmap.id)
     const id = uid('mmnode')
     const node: MindMapNode = {
       id,
@@ -889,6 +1017,7 @@ export const useStore = create<StoreState>()((set, get) => ({
     const node = mindmap?.nodes.find((item) => item.id === nodeId)
     if (!mindmap || !node) return null
     if (!node.parentId) return get().addMindMapChild(node.id)
+    state.pushMindMapHistory(mindmap.id)
     const id = uid('mmnode')
     const sibling: MindMapNode = {
       id,
@@ -922,6 +1051,7 @@ export const useStore = create<StoreState>()((set, get) => ({
     if (!mindmap) return
     const hasChildren = mindmap.nodes.some((node) => node.parentId === nodeId)
     if (!hasChildren) return
+    state.pushMindMapHistory(mindmap.id)
     state.updateMindMap(mindmap.id, (current) => ({
       ...current,
       nodes: current.nodes.map((node) =>
@@ -937,6 +1067,7 @@ export const useStore = create<StoreState>()((set, get) => ({
     const node = mindmap.nodes.find((item) => item.id === nodeId)
     if (!node || node.id === mindmap.rootId) return
     const snapshot = snapshotOf(state)
+    state.pushMindMapHistory(mindmap.id)
     const removed = new Set<string>([nodeId])
     let changed = true
     while (changed) {
@@ -958,6 +1089,70 @@ export const useStore = create<StoreState>()((set, get) => ({
     })
     state.notify(`已删除 ${removed.size} 个主题`, {
       action: { label: '撤销', run: () => get().restoreUndo() && get().notify('已恢复删除') },
+    })
+  },
+
+  pushMindMapHistory: (mindMapId) =>
+    set((state) => {
+      const id = mindMapId ?? state.activeMindMapId
+      const doc = state.data.mindmaps.find((mindmap) => mindmap.id === id)
+      if (!doc) return {}
+      const entry = state.mindmapHistory[id] ?? { past: [], future: [] }
+      return {
+        mindmapHistory: {
+          ...state.mindmapHistory,
+          [id]: {
+            past: [...entry.past, structuredClone(doc)].slice(-HISTORY_LIMIT),
+            future: [],
+          },
+        },
+      }
+    }),
+
+  undoMindMap: (mindMapId) => {
+    const state = get()
+    const id = mindMapId ?? state.activeMindMapId
+    const entry = state.mindmapHistory[id]
+    const doc = state.data.mindmaps.find((mindmap) => mindmap.id === id)
+    if (!entry || entry.past.length === 0 || !doc) return
+    const previous = entry.past[entry.past.length - 1]
+    set({
+      data: replaceMindMap(state.data, id, previous),
+      mindmapHistory: {
+        ...state.mindmapHistory,
+        [id]: {
+          past: entry.past.slice(0, -1),
+          future: [structuredClone(doc), ...entry.future].slice(0, HISTORY_LIMIT),
+        },
+      },
+      selectedMindMapNodeId:
+        state.selectedMindMapNodeId &&
+        previous.nodes.some((node) => node.id === state.selectedMindMapNodeId)
+          ? state.selectedMindMapNodeId
+          : previous.rootId,
+    })
+  },
+
+  redoMindMap: (mindMapId) => {
+    const state = get()
+    const id = mindMapId ?? state.activeMindMapId
+    const entry = state.mindmapHistory[id]
+    const doc = state.data.mindmaps.find((mindmap) => mindmap.id === id)
+    if (!entry || entry.future.length === 0 || !doc) return
+    const next = entry.future[0]
+    set({
+      data: replaceMindMap(state.data, id, next),
+      mindmapHistory: {
+        ...state.mindmapHistory,
+        [id]: {
+          past: [...entry.past, structuredClone(doc)].slice(-HISTORY_LIMIT),
+          future: entry.future.slice(1),
+        },
+      },
+      selectedMindMapNodeId:
+        state.selectedMindMapNodeId && next.nodes.some((node) => node.id === state.selectedMindMapNodeId)
+          ? state.selectedMindMapNodeId
+          : next.rootId,
     })
   },
 

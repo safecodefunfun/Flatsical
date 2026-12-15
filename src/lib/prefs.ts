@@ -1,4 +1,5 @@
 import type { ViewMode } from '../types'
+import type { MindMapDirection } from './mindmap'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 export type ResolvedTheme = 'light' | 'dark'
@@ -8,6 +9,7 @@ export interface Prefs {
   sidebarOpen: boolean
   inspectorOpen: Record<ViewMode, boolean>
   expandedFolderIds: string[]
+  mindmapDirection: MindMapDirection
 }
 
 /** UI 偏好单独存放，避免影响 `flatsical:v1` 的数据快照兼容性。 */
@@ -18,6 +20,7 @@ export const DEFAULT_PREFS: Prefs = {
   sidebarOpen: true,
   inspectorOpen: { notes: false, canvas: false, mindmap: true, graph: false },
   expandedFolderIds: [],
+  mindmapDirection: 'both',
 }
 
 export function resolveTheme(theme: ThemeMode): ResolvedTheme {
@@ -56,6 +59,12 @@ export function loadPrefs(): Prefs {
       expandedFolderIds: Array.isArray(parsed.expandedFolderIds)
         ? parsed.expandedFolderIds.filter((id): id is string => typeof id === 'string')
         : [],
+      mindmapDirection:
+        parsed.mindmapDirection === 'right' ||
+        parsed.mindmapDirection === 'left' ||
+        parsed.mindmapDirection === 'both'
+          ? parsed.mindmapDirection
+          : DEFAULT_PREFS.mindmapDirection,
     }
   } catch {
     return { ...DEFAULT_PREFS }

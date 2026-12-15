@@ -3,6 +3,7 @@ import { useStore } from '../../store/useStore'
 import { layoutMindMap } from '../../lib/mindmap'
 import { Icon } from '../../components/Icon'
 import { HelpSheet } from '../../components/HelpSheet'
+import { Menu, type MenuItemSpec } from '../../components/Menu'
 import { MINDMAP_SHORTCUTS } from '../../lib/shortcuts'
 import type { MindMapDoc } from '../../types'
 
@@ -33,14 +34,22 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
   const updateText = useStore((state) => state.updateMindMapNodeText)
   const toggleCollapse = useStore((state) => state.toggleMindMapCollapse)
   const deleteNode = useStore((state) => state.deleteMindMapNode)
+  const pushHistory = useStore((state) => state.pushMindMapHistory)
+  const undo = useStore((state) => state.undoMindMap)
+  const redo = useStore((state) => state.redoMindMap)
+  const history = useStore((state) => state.mindmapHistory[mindmap.id])
+  const direction = useStore((state) => state.mindmapDirection)
+  const setDirection = useStore((state) => state.setMindmapDirection)
 
   const viewportRef = useRef<HTMLDivElement>(null)
   const panRef = useRef<PanState | null>(null)
+  const directionAnchor = useRef<HTMLButtonElement | null>(null)
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, scale: 1 })
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [directionMenu, setDirectionMenu] = useState(false)
 
-  const layout = useMemo(() => layoutMindMap(mindmap), [mindmap])
+  const layout = useMemo(() => layoutMindMap(mindmap, { direction }), [mindmap, direction])
   const editingNode = layout.nodes.find((node) => node.id === editingNodeId) ?? null
 
   const fitView = useCallback(() => {
@@ -125,6 +134,8 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
   }
 
   const startEditing = (nodeId: string) => {
+    // 文本编辑整段作为一步历史，避免逐字符入栈。
+    if (editingNodeId !== nodeId) pushHistory(mindmap.id)
     selectNode(nodeId)
     setEditingNodeId(nodeId)
   }
@@ -141,6 +152,14 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
     if (id) setEditingNodeId(id)
   }
 
+  const directionItems: MenuItemSpec[] = [
+    { label: '左右分支', icon: 'split', onSelect: () => setDirection('both') },
+    { label: '仅右侧', icon: 'arrow-right', onSelect: () => setDirection('right') },
+    { label: '仅左侧', icon: 'arrow-left', onSelect: () => setDirection('left') },
+  ]
+
+  const selectedNode = layout.nodes.find((node) => node.id === selectedNodeId) ?? null
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (helpOpen) {
@@ -149,6 +168,13 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
       }
       const target = event.target as HTMLElement | null
       if (target && (target.closest('input, textarea, select') || target.isContentEditable)) {
+        return
+      }
+      const mod = event.metaKey || event.ctrlKey
+      if (mod && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) redo(mindmap.id)
+        else undo(mindmap.id)
         return
       }
       if (editingNodeId) return
@@ -360,6 +386,86 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
             )
           })}
         </div>
+      </div>
+
+      <div className="canvas-toolbar mindmap-toolbar" role="toolbar" aria-label="导图工具">
+        <button
+          type="button"
+          className="tool"
+          aria-label="添加子主题"
+          title="添加子主题 (Tab)"
+          disabled={!selectedNodeId}
+          onClick={addChildAndEdit}
+        >
+          <Icon name="plus" size={18} />
+        </button>
+        <button
+          type="button"
+          className="tool"
+          aria-label="添加同级主题"
+          title="添加同级主题 (Enter)"
+          disabled={!selectedNodeId}
+          onClick={addSiblingAndEdit}
+        >
+          <Icon name="arrow-right" size={18} />
+        </button>
+        <button
+          type="button"
+          className="tool"
+          aria-label={selectedNode?.collapsed ? '展开分支' : '折叠分支'}
+          aria-pressed={Boolean(selectedNode?.collapsed)}
+          title={selectedNode?.collapsed ? '展开分支' : '折叠分支'}
+          disabled={!selectedNode?.hasChildren}
+          onClick={() => selectedNodeId && toggleCollapse(selectedNodeId)}
+        >
+          <Icon name={selectedNode?.collapsed ? 'chevron-right' : 'chevron-down'} size={18} />
+        </button>
+        <span className="tool-sep" />
+        <div className="menu-anchor">
+          <button
+            type="button"
+            className="tool"
+            aria-label="布局方向"
+            aria-haspopup="menu"
+            aria-expanded={directionMenu}
+            title="布局方向"
+            onClick={(event) => {
+              directionAnchor.current = event.currentTarget
+              setDirectionMenu((value) => !value)
+            }}
+          >
+            <Icon name="split" size={18} />
+          </button>
+          {directionMenu && (
+            <Menu
+              label="布局方向"
+              items={directionItems}
+              onClose={() => setDirectionMenu(false)}
+              anchorRef={directionAnchor}
+            />
+          )}
+        </div>
+        <span className="tool-sep" />
+        <button
+          type="button"
+          className="tool"
+          aria-label="撤销"
+          title="撤销 (⌘Z)"
+          disabled={!history || history.past.length === 0}
+          onClick={() => undo(mindmap.id)}
+        >
+          <Icon name="undo" size={18} />
+        </button>
+        <button
+          type="button"
+          className="tool"
+          aria-label="重做"
+          title="重做 (⌘⇧Z)"
+          disabled={!history || history.future.length === 0}
+          onClick={() => redo(mindmap.id)}
+        >
+          <Icon name="redo" size={18} />
+        </button>
       </div>
 
       <div className="zoom-control">

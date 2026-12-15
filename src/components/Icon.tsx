@@ -17,6 +17,7 @@ export type IconName =
   | 'moon'
   | 'help'
   | 'panel'
+  | 'sidebar'
   | 'check'
   | 'x'
   | 'trash'
@@ -33,6 +34,7 @@ export type IconName =
   | 'sticky'
   | 'text'
   | 'arrow-right'
+  | 'arrow-left'
   | 'download'
   | 'upload'
   | 'eye'
@@ -116,6 +118,13 @@ const ICONS: Record<IconName, ReactNode> = {
       <path d="M15 4.5v15" />
     </>
   ),
+  sidebar: (
+    <>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" />
+      <path d="M9.5 4.5v15" />
+      <path d="M5.5 8.5h2M5.5 12h2M5.5 15.5h2" />
+    </>
+  ),
   check: <path d="M5 12.5l4.5 4.5L19 7" />,
   x: <path d="M6 6l12 12M18 6L6 18" />,
   trash: (
@@ -167,6 +176,7 @@ const ICONS: Record<IconName, ReactNode> = {
   ),
   text: <path d="M6 6h12M12 6v12M9 18h6" />,
   'arrow-right': <path d="M5 12h14M13 6l6 6-6 6" />,
+  'arrow-left': <path d="M19 12H5M11 6l-6 6 6 6" />,
   download: <path d="M12 4v11M8 11l4 4 4-4M5 19.5h14" />,
   upload: <path d="M12 15V4M8 8l4-4 4 4M5 19.5h14" />,
   eye: (

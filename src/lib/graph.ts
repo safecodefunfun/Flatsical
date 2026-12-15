@@ -59,6 +59,59 @@ export interface LayoutOptions {
   iterations?: number
 }
 
+export type GraphScope = 'all' | 'orphans' | 'current'
+
+export interface SubgraphOptions {
+  scope?: GraphScope
+  activeNoteId?: string | null
+  /** 从当前笔记出发保留的跳数（scope 为 current 时生效）。 */
+  hops?: 1 | 2
+}
+
+/** 按范围提取子图：全部 / 孤立 / 当前笔记 N 跳邻域。 */
+export function extractSubgraph(graph: NoteGraph, options: SubgraphOptions = {}): NoteGraph {
+  const scope = options.scope ?? 'all'
+  if (scope === 'all') return graph
+
+  if (scope === 'orphans') {
+    const kept = new Set(graph.nodes.filter((node) => node.degree === 0).map((node) => node.id))
+    return { nodes: graph.nodes.filter((node) => kept.has(node.id)), links: [] }
+  }
+
+  const activeId = options.activeNoteId
+  if (!activeId || !graph.nodes.some((node) => node.id === activeId)) {
+    return { nodes: [], links: [] }
+  }
+  const hops = options.hops ?? 1
+  const neighbors = new Map<string, Set<string>>()
+  for (const link of graph.links) {
+    if (!neighbors.has(link.source)) neighbors.set(link.source, new Set())
+    if (!neighbors.has(link.target)) neighbors.set(link.target, new Set())
+    neighbors.get(link.source)!.add(link.target)
+    neighbors.get(link.target)!.add(link.source)
+  }
+
+  const kept = new Set<string>([activeId])
+  let frontier = [activeId]
+  for (let depth = 0; depth < hops; depth += 1) {
+    const next: string[] = []
+    for (const id of frontier) {
+      for (const neighbor of neighbors.get(id) ?? []) {
+        if (kept.has(neighbor)) continue
+        kept.add(neighbor)
+        next.push(neighbor)
+      }
+    }
+    frontier = next
+    if (frontier.length === 0) break
+  }
+
+  return {
+    nodes: graph.nodes.filter((node) => kept.has(node.id)),
+    links: graph.links.filter((link) => kept.has(link.source) && kept.has(link.target)),
+  }
+}
+
 /** 轻量力导向布局：斥力 + 弹簧 + 向心引力，确定性、无外部依赖。 */
 export function layoutGraph(
   nodes: GraphNode[],

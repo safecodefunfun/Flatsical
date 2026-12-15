@@ -180,6 +180,19 @@ export function getBacklinks(notes: Note[], noteId: string): Note[] {
     .filter((note): note is Note => Boolean(note))
 }
 
+/** 反链上下文片段：优先截取 [[目标]] 附近的内容，找不到时退化为开头。 */
+export function backlinkSnippet(content: string, targetTitle: string, length = 110): string {
+  const flat = stripCodeBlocks(content).replace(/\s+/g, ' ').trim()
+  const needle = `[[${targetTitle.trim().toLowerCase()}`
+  const index = flat.toLowerCase().indexOf(needle)
+  if (index < 0) {
+    return `${flat.slice(0, length)}${flat.length > length ? '…' : ''}`
+  }
+  const start = Math.max(0, index - Math.floor(length / 3))
+  const snippet = flat.slice(start, start + length)
+  return `${start > 0 ? '…' : ''}${snippet}${start + length < flat.length ? '…' : ''}`
+}
+
 export interface SearchResult {
   note: Note
   score: number

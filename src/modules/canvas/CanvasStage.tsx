@@ -3,11 +3,13 @@ import { useStore } from '../../store/useStore'
 import {
   ANCHOR_SIDES,
   anchorPoint,
+  edgeMidpoint,
   edgePath,
   nearestAnchor,
   nodesBounds,
   type Point,
 } from '../../lib/geometry'
+import { snapBounds, unionBounds, type GuideLine } from '../../lib/guides'
 import { NODE_SHAPES } from '../../types'
 import type { AnchorSide, CanvasDoc, CanvasEdge, CanvasNode, NodeShape } from '../../types'
 import { uid } from '../../lib/id'
@@ -16,6 +18,8 @@ import { Menu, type MenuItemSpec } from '../../components/Menu'
 import { HelpSheet } from '../../components/HelpSheet'
 import { CANVAS_SHORTCUTS } from '../../lib/shortcuts'
 import { CanvasContextMenu, type CanvasMenuTarget } from './CanvasContextMenu'
+import { GuideLayer } from './GuideLayer'
+import { SelectionToolbar } from './SelectionToolbar'
 
 interface Transform {
   x: number
@@ -102,6 +106,8 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
   const updateNode = useStore((state) => state.updateNode)
   const moveNodes = useStore((state) => state.moveNodes)
   const addEdge = useStore((state) => state.addEdge)
+  const updateEdge = useStore((state) => state.updateEdge)
+  const splitEdge = useStore((state) => state.splitEdge)
   const deleteSelected = useStore((state) => state.deleteSelected)
   const duplicateSelected = useStore((state) => state.duplicateSelected)
   const createNoteForNode = useStore((state) => state.createNoteForNode)
@@ -127,6 +133,9 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
   const [menu, setMenu] = useState<CanvasMenuTarget | null>(null)
   const [zoomMenu, setZoomMenu] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [guides, setGuides] = useState<GuideLine[]>([])
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null)
+  const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null)
 
   const noteTitles = useMemo(
     () => Object.fromEntries(notes.map((note) => [note.id, note.title])),
@@ -178,6 +187,7 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     setEditingNodeId(null)
     setConnectPreview(null)
     setMenu(null)
+    setGuides([])
     const frame = requestAnimationFrame(() => fitView())
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -410,8 +420,48 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
         drag.recorded = true
         pushHistory(canvas.id)
       }
+      const movingIds = new Set(drag.origins.map((origin) => origin.id))
+      const movingRects = drag.origins.map((origin) => {
+        const node = nodeById.get(origin.id)
+        const width = node?.width ?? 0
+        const height = node?.height ?? 0
+        return {
+          minX: origin.x + dx,
+          minY: origin.y + dy,
+          maxX: origin.x + dx + width,
+          maxY: origin.y + dy + height,
+        }
+      })
+      let snapX = 0
+      let snapY = 0
+      if (!event.altKey) {
+        const union = unionBounds(movingRects)
+        const targets = canvas.nodes
+          .filter((node) => !movingIds.has(node.id))
+          .map((node) => ({
+            minX: node.x,
+            minY: node.y,
+            maxX: node.x + node.width,
+            maxY: node.y + node.height,
+          }))
+        if (union && targets.length > 0) {
+          // 阈值按屏幕像素换算，缩放到 20% 时依然在 8px 内吸附。
+          const snap = snapBounds(union, targets, 8 / transform.scale)
+          snapX = snap.dx
+          snapY = snap.dy
+          setGuides(snap.guides)
+        } else if (guides.length > 0) {
+          setGuides([])
+        }
+      } else if (guides.length > 0) {
+        setGuides([])
+      }
       moveNodes(
-        drag.origins.map((origin) => ({ id: origin.id, x: origin.x + dx, y: origin.y + dy })),
+        drag.origins.map((origin) => ({
+          id: origin.id,
+          x: origin.x + dx + snapX,
+          y: origin.y + dy + snapY,
+        })),
         false,
       )
       return
@@ -494,6 +544,7 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     }
     dragRef.current = null
     setConnectPreview(null)
+    setGuides([])
     try {
       viewportRef.current?.releasePointerCapture(event.pointerId)
     } catch {
@@ -613,6 +664,15 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     addNodeAt(shape, viewportCenter())
   }
 
+  const commitEdgeLabel = (edgeId: string, value: string) => {
+    const edge = canvas.edges.find((item) => item.id === edgeId)
+    setEditingEdgeId(null)
+    if (!edge) return
+    const next = value.trim()
+    if (next === edge.label) return
+    updateEdge(edgeId, { label: next }, true)
+  }
+
   const onViewportContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
     event.preventDefault()
     const target = event.target as Element
@@ -729,6 +789,7 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
             ['--zoom' as string]: transform.scale,
           }}
         >
+          <GuideLayer guides={guides} />
           <svg className="canvas-edges" width={1} height={1} aria-hidden="true">
             <defs>
               <marker
@@ -752,7 +813,14 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
               const path = edgePath(fromPoint, edge.from.anchor, toPoint, edge.to.anchor)
               const selected = edge.id === selectedEdgeId
               return (
-                <g key={edge.id} className={`canvas-edge${selected ? ' is-selected' : ''}`}>
+                <g
+                  key={edge.id}
+                  className={`canvas-edge${selected ? ' is-selected' : ''}`}
+                  onPointerEnter={() => setHoveredEdgeId(edge.id)}
+                  onPointerLeave={() =>
+                    setHoveredEdgeId((current) => (current === edge.id ? null : current))
+                  }
+                >
                   <path
                     className="edge-hit"
                     d={path}
@@ -778,6 +846,75 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
               />
             )}
           </svg>
+
+          {canvas.edges.map((edge) => {
+            const from = nodeById.get(edge.from.nodeId)
+            const to = nodeById.get(edge.to.nodeId)
+            if (!from || !to) return null
+            const selected = edge.id === selectedEdgeId
+            const visible = Boolean(edge.label) || selected || hoveredEdgeId === edge.id
+            if (!visible) return null
+            const fromPoint = anchorPoint(from, edge.from.anchor)
+            const toPoint = anchorPoint(to, edge.to.anchor)
+            const middle = edgeMidpoint(fromPoint, edge.from.anchor, toPoint, edge.to.anchor)
+            const editing = editingEdgeId === edge.id
+            return (
+              <div
+                key={`edge-label-${edge.id}`}
+                className={`edge-label-anchor${selected ? ' is-selected' : ''}`}
+                style={{ left: middle.x, top: middle.y }}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                {editing ? (
+                  <input
+                    className="edge-label-input"
+                    autoFocus
+                    defaultValue={edge.label}
+                    aria-label="连线标签"
+                    onFocus={(event) => event.currentTarget.select()}
+                    onBlur={(event) => commitEdgeLabel(edge.id, event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        commitEdgeLabel(edge.id, event.currentTarget.value)
+                      }
+                      if (event.key === 'Escape') {
+                        event.preventDefault()
+                        setEditingEdgeId(null)
+                      }
+                    }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className={`edge-label${edge.label ? '' : ' is-empty'}`}
+                    title="双击编辑标签"
+                    onClick={() => selectEdge(edge.id)}
+                    onDoubleClick={(event) => {
+                      event.stopPropagation()
+                      selectEdge(edge.id)
+                      setEditingEdgeId(edge.id)
+                    }}
+                  >
+                    {edge.label || <Icon name="edit" size={11} />}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="edge-add"
+                  aria-label="在连线中点插入节点"
+                  title="在连线中点插入节点"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    splitEdge(edge.id)
+                  }}
+                >
+                  <Icon name="plus" size={12} />
+                </button>
+              </div>
+            )
+          })}
 
           {canvas.nodes.map((node) => {
             const selected = selectedSet.has(node.id)
@@ -916,6 +1053,13 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
           })}
         </div>
       </div>
+
+      <SelectionToolbar
+        canvas={canvas}
+        transform={transform}
+        viewportRef={viewportRef}
+        editing={Boolean(editingNodeId)}
+      />
 
       <div className="canvas-toolbar" role="toolbar" aria-label="画布工具">
         {NODE_SHAPES.map((item) => (

@@ -1,4 +1,13 @@
-import { Children, isValidElement, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import {
+  Children,
+  isValidElement,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useStore } from '../store/useStore'
@@ -6,6 +15,7 @@ import { remarkFlatsicalWiki, resolveNote } from '../lib/markdown'
 import type { CanvasDoc, Note } from '../types'
 import { CanvasThumbnail } from './CanvasThumbnail'
 import { Icon } from './Icon'
+import { HoverPreview } from '../modules/notes/HoverPreview'
 
 interface ParsedHref {
   kind: 'note' | 'canvas' | 'tag'
@@ -99,7 +109,8 @@ function openTarget(
     setActiveTag: (tag: string | null) => void
     setActiveCanvas: (id: string) => void
     setView: (view: 'notes' | 'canvas' | 'graph') => void
-    notify: (message: string) => void
+    notify: (message: string, options?: { tone?: 'info' | 'success' | 'danger' }) => void
+    createNote: (input?: { title?: string }) => string
   },
 ): boolean {
   const parsed = parseHref(href)
@@ -122,7 +133,9 @@ function openTarget(
   }
   const note = resolveNote(notes, parsed.value)
   if (!note) {
-    actions.notify(`未找到笔记「${parsed.value}」`)
+    // 未创建的链接：点击即创建同名笔记并跳转，符合 Obsidian 的直觉。
+    actions.createNote({ title: parsed.value })
+    actions.notify(`已创建笔记「${parsed.value}」`, { tone: 'success' })
     return true
   }
   actions.setActiveTag(null)
@@ -139,27 +152,74 @@ function WikiLink({ href, children }: { href?: string; children: ReactNode }) {
   const setActiveCanvas = useStore((state) => state.setActiveCanvas)
   const setView = useStore((state) => state.setView)
   const notify = useStore((state) => state.notify)
+  const createNote = useStore((state) => state.createNote)
+  const [preview, setPreview] = useState<{ note: Note; anchor: DOMRect } | null>(null)
+  const showTimer = useRef<number | null>(null)
+  const hideTimer = useRef<number | null>(null)
   const parsed = parseHref(href)
+
+  useEffect(
+    () => () => {
+      if (showTimer.current) window.clearTimeout(showTimer.current)
+      if (hideTimer.current) window.clearTimeout(hideTimer.current)
+    },
+    [],
+  )
+
   if (!parsed) return <>{children}</>
 
-  const actions = { setActiveNote, setActiveTag, setActiveCanvas, setView, notify }
+  const actions = { setActiveNote, setActiveTag, setActiveCanvas, setView, notify, createNote }
+  const resolved = parsed.kind === 'note' ? resolveNote(notes, parsed.value) : undefined
   const exists =
     parsed.kind === 'tag' ||
     (parsed.kind === 'canvas'
       ? canvases.some((canvas) => canvas.id === parsed.value)
-      : Boolean(resolveNote(notes, parsed.value)))
+      : Boolean(resolved))
   const className =
     parsed.kind === 'tag' ? 'wikilink tag-link' : `wikilink${exists ? '' : ' unresolved'}`
 
+  const scheduleShow = (element: HTMLElement) => {
+    if (!resolved) return
+    if (hideTimer.current) window.clearTimeout(hideTimer.current)
+    if (showTimer.current) window.clearTimeout(showTimer.current)
+    showTimer.current = window.setTimeout(() => {
+      setPreview({ note: resolved, anchor: element.getBoundingClientRect() })
+    }, 300)
+  }
+
+  const scheduleHide = () => {
+    if (showTimer.current) window.clearTimeout(showTimer.current)
+    showTimer.current = null
+    if (hideTimer.current) window.clearTimeout(hideTimer.current)
+    hideTimer.current = window.setTimeout(() => setPreview(null), 140)
+  }
+
   return (
-    <button
-      type="button"
-      className={className}
-      title={parsed.value}
-      onClick={(event) => openTarget(event, href ?? '', notes, canvases, actions)}
-    >
-      {children}
-    </button>
+    <>
+      <button
+        type="button"
+        className={className}
+        title={exists ? parsed.value : `点击创建「${parsed.value}」`}
+        onClick={(event) => openTarget(event, href ?? '', notes, canvases, actions)}
+        onMouseEnter={(event) => scheduleShow(event.currentTarget)}
+        onMouseLeave={scheduleHide}
+        onFocus={(event) => scheduleShow(event.currentTarget)}
+        onBlur={scheduleHide}
+      >
+        {children}
+      </button>
+      {preview && (
+        <span
+          className="hover-preview-anchor"
+          onMouseEnter={() => {
+            if (hideTimer.current) window.clearTimeout(hideTimer.current)
+          }}
+          onMouseLeave={scheduleHide}
+        >
+          <HoverPreview note={preview.note} anchor={preview.anchor} />
+        </span>
+      )}
+    </>
   )
 }
 

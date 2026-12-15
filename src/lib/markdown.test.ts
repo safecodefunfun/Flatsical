@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  backlinkSnippet,
   buildBacklinkMap,
   collectVaultTags,
   countWords,
@@ -92,6 +93,14 @@ describe('标签与搜索', () => {
 
   it('中英文混合字数统计', () => {
     expect(countWords('你好 world 123')).toBe(2 + 2)
+  })
+
+  it('反链片段优先截取 [[目标]] 附近上下文', () => {
+    const content = `${'前置内容'.repeat(30)}引用 [[Beta]] 结束`
+    const snippet = backlinkSnippet(content, 'Beta', 40)
+    expect(snippet).toContain('[[Beta]]')
+    expect(snippet.startsWith('…')).toBe(true)
+    expect(backlinkSnippet('没有链接的正文', 'Beta', 20)).toBe('没有链接的正文')
   })
 })
 

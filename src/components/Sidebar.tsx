@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { collectVaultTags, extractTags, searchNotes } from '../lib/markdown'
+import { folderPath } from '../lib/vault'
 import { timeAgo } from '../lib/download'
 import { ContextSidebar, SearchField } from './ContextSidebar'
 import { Menu, type MenuItemSpec } from './Menu'
@@ -19,6 +20,13 @@ interface TreeHandlers {
   finishRename: (id: string, name: string) => void
 }
 
+const NOTE_DRAG_TYPE = 'text/flatsical-note'
+
+function readDraggedNote(event: React.DragEvent): string | null {
+  const id = event.dataTransfer.getData(NOTE_DRAG_TYPE)
+  return id || null
+}
+
 function FolderRow({
   folder,
   depth,
@@ -34,9 +42,14 @@ function FolderRow({
   const expandedFolderIds = useStore((state) => state.expandedFolderIds)
   const toggleFolder = useStore((state) => state.toggleFolder)
   const createNote = useStore((state) => state.createNote)
+  const createFolder = useStore((state) => state.createFolder)
   const deleteFolder = useStore((state) => state.deleteFolder)
+  const moveNote = useStore((state) => state.moveNote)
   const [menuOpen, setMenuOpen] = useState(false)
-  const menuAnchor = useRef<HTMLButtonElement | null>(null)
+  const [dropOver, setDropOver] = useState(false)
+  const menuAnchor = useRef<HTMLElement | null>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const pressTimer = useRef<number | null>(null)
 
   const open = expandedFolderIds.includes(folder.id)
   const childFolders = folders.filter((item) => item.parentId === folder.id)
@@ -44,6 +57,15 @@ function FolderRow({
 
   const items: MenuItemSpec[] = [
     { label: '新建笔记', icon: 'plus', onSelect: () => createNote({ folderId: folder.id }) },
+    {
+      label: '新建子文件夹',
+      icon: 'folder',
+      onSelect: () => {
+        const id = createFolder('新建文件夹', folder.id)
+        handlers.startRename(id)
+        if (!expandedFolderIds.includes(folder.id)) toggleFolder(folder.id)
+      },
+    },
     { label: '重命名', icon: 'edit', onSelect: () => handlers.startRename(folder.id) },
     {
       label: '删除文件夹',
@@ -54,9 +76,50 @@ function FolderRow({
     },
   ]
 
+  const cancelPress = () => {
+    if (pressTimer.current) {
+      window.clearTimeout(pressTimer.current)
+      pressTimer.current = null
+    }
+  }
+
+  const startPress = (event: React.PointerEvent) => {
+    if (event.pointerType === 'mouse' || event.button !== 0) return
+    cancelPress()
+    pressTimer.current = window.setTimeout(() => {
+      menuAnchor.current = rowRef.current
+      setMenuOpen(true)
+    }, 480)
+  }
+
+  const dropNote = (event: React.DragEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setDropOver(false)
+    const noteId = readDraggedNote(event)
+    if (!noteId) return
+    moveNote(noteId, folder.id)
+    if (!expandedFolderIds.includes(folder.id)) toggleFolder(folder.id)
+  }
+
   return (
     <div className="tree-group">
-      <div className="tree-row" style={{ paddingLeft: 4 + depth * 14 }}>
+      <div
+        ref={rowRef}
+        className={`tree-row${dropOver ? ' is-drop-target' : ''}`}
+        style={{ paddingLeft: 4 + depth * 14 }}
+        onPointerDown={startPress}
+        onPointerUp={cancelPress}
+        onPointerLeave={cancelPress}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes(NOTE_DRAG_TYPE)) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'move'
+          setDropOver(true)
+        }}
+        onDragLeave={() => setDropOver(false)}
+        onDrop={dropNote}
+      >
         <button
           type="button"
           className="tree-caret"
@@ -143,16 +206,28 @@ function NoteRow({
   handlers: TreeHandlers
   showTime: boolean
 }) {
+  const folders = useStore((state) => state.data.folders)
   const activeNoteId = useStore((state) => state.activeNoteId)
   const setActiveNote = useStore((state) => state.setActiveNote)
   const addNoteToCanvas = useStore((state) => state.addNoteToCanvas)
   const deleteNote = useStore((state) => state.deleteNote)
+  const createNote = useStore((state) => state.createNote)
+  const moveNote = useStore((state) => state.moveNote)
+  const setSidebarOpen = useStore((state) => state.setSidebarOpen)
   const [menuOpen, setMenuOpen] = useState(false)
-  const menuAnchor = useRef<HTMLButtonElement | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const menuAnchor = useRef<HTMLElement | null>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const pressTimer = useRef<number | null>(null)
 
   const active = note.id === activeNoteId
   const items: MenuItemSpec[] = [
     { label: '重命名', icon: 'edit', onSelect: () => handlers.startRename(note.id) },
+    {
+      label: '新建子笔记',
+      icon: 'plus',
+      onSelect: () => createNote({ folderId: note.folderId }),
+    },
     { label: '添加到当前画布', icon: 'canvas', onSelect: () => addNoteToCanvas(note.id) },
     {
       label: '删除笔记',
@@ -163,10 +238,37 @@ function NoteRow({
     },
   ]
 
+  const cancelPress = () => {
+    if (pressTimer.current) {
+      window.clearTimeout(pressTimer.current)
+      pressTimer.current = null
+    }
+  }
+
+  const startPress = (event: React.PointerEvent) => {
+    if (event.pointerType === 'mouse' || event.button !== 0) return
+    cancelPress()
+    pressTimer.current = window.setTimeout(() => {
+      menuAnchor.current = rowRef.current
+      setMenuOpen(true)
+    }, 480)
+  }
+
   return (
     <div
-      className={`tree-row tree-note${active ? ' is-active' : ''}`}
+      ref={rowRef}
+      className={`tree-row tree-note${active ? ' is-active' : ''}${dragging ? ' is-dragging' : ''}`}
       style={{ paddingLeft: 22 + depth * 14 }}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.setData(NOTE_DRAG_TYPE, note.id)
+        event.dataTransfer.effectAllowed = 'move'
+        setDragging(true)
+      }}
+      onDragEnd={() => setDragging(false)}
+      onPointerDown={startPress}
+      onPointerUp={cancelPress}
+      onPointerLeave={cancelPress}
     >
       <Icon name="file" size={14} />
       {handlers.renamingId === note.id ? (
@@ -186,7 +288,10 @@ function NoteRow({
         <button
           type="button"
           className="tree-label"
-          onClick={() => setActiveNote(note.id)}
+          onClick={() => {
+            setActiveNote(note.id)
+            if (window.innerWidth < 1024) setSidebarOpen(false)
+          }}
           onDoubleClick={() => handlers.startRename(note.id)}
           title={note.title}
           aria-current={active ? 'page' : undefined}
@@ -216,6 +321,27 @@ function NoteRow({
               items={items}
               onClose={() => setMenuOpen(false)}
               anchorRef={menuAnchor}
+              extra={
+                <label className="menu-field">
+                  <span>移动到</span>
+                  <select
+                    className="select"
+                    value={note.folderId ?? ''}
+                    aria-label="移动到文件夹"
+                    onChange={(event) => {
+                      moveNote(note.id, event.target.value || null)
+                      setMenuOpen(false)
+                    }}
+                  >
+                    <option value="">未分类</option>
+                    {folders.map((folder) => (
+                      <option key={folder.id} value={folder.id}>
+                        {folderPath(folders, folder.id).join(' / ')}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              }
             />
           )}
         </div>
@@ -238,6 +364,7 @@ export function NotesSidebar() {
   const renameFolder = useStore((state) => state.renameFolder)
   const renameNote = useStore((state) => state.updateNote)
   const toggleFolder = useStore((state) => state.toggleFolder)
+  const moveNote = useStore((state) => state.moveNote)
   const expandedFolderIds = useStore((state) => state.expandedFolderIds)
 
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -375,7 +502,19 @@ export function NotesSidebar() {
           )}
         </div>
       ) : (
-        <>
+        <div
+          className="tree-scroll"
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes(NOTE_DRAG_TYPE)) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'move'
+          }}
+          onDrop={(event) => {
+            event.preventDefault()
+            const noteId = readDraggedNote(event)
+            if (noteId) moveNote(noteId, null)
+          }}
+        >
           {rootFolders.map((folder) => (
             <FolderRow key={folder.id} folder={folder} depth={0} handlers={handlers} />
           ))}
@@ -414,7 +553,7 @@ export function NotesSidebar() {
               {allExpanded ? '全部收起' : '全部展开'}
             </button>
           )}
-        </>
+        </div>
       )}
     </ContextSidebar>
   )
@@ -427,6 +566,7 @@ export function CanvasSidebar() {
   const createCanvas = useStore((state) => state.createCanvas)
   const renameCanvas = useStore((state) => state.renameCanvas)
   const deleteCanvas = useStore((state) => state.deleteCanvas)
+  const setSidebarOpen = useStore((state) => state.setSidebarOpen)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const menuAnchor = useRef<HTMLButtonElement | null>(null)
@@ -475,7 +615,10 @@ export function CanvasSidebar() {
               type="button"
               className="list-item-main"
               aria-current={canvas.id === activeCanvasId ? 'true' : undefined}
-              onClick={() => setActiveCanvas(canvas.id)}
+              onClick={() => {
+                setActiveCanvas(canvas.id)
+                if (window.innerWidth < 1024) setSidebarOpen(false)
+              }}
             >
               <Icon name="canvas" />
               <span className="list-item-body">

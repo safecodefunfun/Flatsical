@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useStore, type NoteMode } from '../../store/useStore'
 import { MarkdownPreview } from '../../components/MarkdownPreview'
 import { Icon } from '../../components/Icon'
@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { ImportButton } from '../../components/ImportButton'
 import { InspectorSection } from '../../components/InspectorSection'
 import {
+  backlinkSnippet,
   countWords,
   extractCanvasRefs,
   extractNoteTargets,
@@ -16,17 +17,8 @@ import {
 } from '../../lib/markdown'
 import { folderPath } from '../../lib/vault'
 import { formatDate, timeAgo } from '../../lib/download'
+import { caretPoint, filterSlashCommands, SlashMenu } from './SlashMenu'
 import type { Note } from '../../types'
-
-function plainSnippet(content: string, length = 110): string {
-  const flat = content
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/^#{1,6}\s*/gm, '')
-    .replace(/[*_>`~]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return flat.slice(0, length)
-}
 
 const MODE_LABELS: { mode: NoteMode; label: string; icon: 'book' | 'edit' | 'split' }[] = [
   { mode: 'preview', label: '阅读', icon: 'book' },
@@ -128,7 +120,7 @@ function BacklinksPanel({ note }: { note: Note }) {
                 <Icon name="file" size={13} />
                 {source.title}
               </span>
-              <span className="backlink-snippet">{plainSnippet(source.content)}</span>
+              <span className="backlink-snippet">{backlinkSnippet(source.content, note.title)}</span>
             </button>
           ))
         ))}
@@ -290,6 +282,42 @@ function NoteEditor({
 }) {
   const noteMode = useStore((state) => state.noteMode)
   const updateNote = useStore((state) => state.updateNote)
+  const [slash, setSlash] = useState<{
+    start: number
+    query: string
+    x: number
+    y: number
+    active: number
+  } | null>(null)
+
+  const slashItems = useMemo(() => filterSlashCommands(slash?.query ?? ''), [slash?.query])
+
+  const pickSlash = (commandId: string) => {
+    if (!slash) return
+    const textarea = textareaRef.current
+    const command = slashItems.find((item) => item.id === commandId)
+    if (!textarea || !command) return
+    const content = note.content
+    const end = slash.start + 1 + slash.query.length
+    let snippet = command.snippet
+    let caretBack = command.caretBack ?? 0
+    if (command.id === 'canvas') {
+      const canvasId = useStore.getState().activeCanvasId
+      if (!canvasId) {
+        snippet = '[[]]'
+        caretBack = 2
+      } else {
+        snippet = `![[canvas:${canvasId}]]`
+      }
+    }
+    updateNote(note.id, { content: `${content.slice(0, slash.start)}${snippet}${content.slice(end)}` })
+    setSlash(null)
+    requestAnimationFrame(() => {
+      textarea.focus()
+      const position = slash.start + snippet.length - caretBack
+      textarea.setSelectionRange(position, position)
+    })
+  }
 
   return (
     <div className={`note-body mode-${noteMode}`}>
@@ -302,23 +330,84 @@ function NoteEditor({
               value={note.content}
               spellCheck={false}
               aria-label="笔记正文"
-              placeholder="用 Markdown 开始写作…&#10;&#10;试试输入 [[另一篇笔记]] 或 #标签"
+              placeholder="用 Markdown 开始写作…&#10;&#10;试试输入 [[另一篇笔记]] 或 #标签，输入 / 插入结构化内容"
               onChange={(event) => {
                 // 组合输入期间不回写：Firefox 的拼音预览不在 value 里，重渲染会清空候选。
                 if ((event.nativeEvent as InputEvent).isComposing) return
-                updateNote(note.id, { content: event.target.value })
+                const next = event.target.value
+                updateNote(note.id, { content: next })
+                const caret = event.target.selectionStart ?? next.length
+                const before = next.slice(0, caret)
+                const match = /(^|\s)\/([^\s/]*)$/.exec(before)
+                if (match) {
+                  const start = match.index + match[1].length
+                  const point = caretPoint(event.target, caret)
+                  setSlash({
+                    start,
+                    query: match[2],
+                    x: point.x,
+                    y: point.y + 6,
+                    active: 0,
+                  })
+                } else if (slash) {
+                  setSlash(null)
+                }
               }}
               onCompositionEnd={(event) => {
                 updateNote(note.id, { content: event.currentTarget.value })
               }}
+              onBlur={() => setSlash(null)}
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing) return
+                if (slash) {
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault()
+                    setSlash({
+                      ...slash,
+                      active: slashItems.length === 0 ? 0 : (slash.active + 1) % slashItems.length,
+                    })
+                    return
+                  }
+                  if (event.key === 'ArrowUp') {
+                    event.preventDefault()
+                    setSlash({
+                      ...slash,
+                      active:
+                        slashItems.length === 0
+                          ? 0
+                          : (slash.active - 1 + slashItems.length) % slashItems.length,
+                    })
+                    return
+                  }
+                  if (event.key === 'Enter' || event.key === 'Tab') {
+                    if (slashItems.length > 0) {
+                      event.preventDefault()
+                      pickSlash(slashItems[Math.min(slash.active, slashItems.length - 1)].id)
+                    }
+                    return
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault()
+                    setSlash(null)
+                    return
+                  }
+                }
                 if (event.key === 'Tab') {
                   event.preventDefault()
                   insertSnippet('  ')
                 }
               }}
             />
+            {slash && (
+              <SlashMenu
+                x={slash.x}
+                y={slash.y}
+                items={slashItems}
+                activeIndex={Math.min(slash.active, Math.max(slashItems.length - 1, 0))}
+                onHover={(index) => setSlash({ ...slash, active: index })}
+                onPick={(command) => pickSlash(command.id)}
+              />
+            )}
           </div>
         </div>
       )}
@@ -478,8 +567,20 @@ export function NotesModule() {
   const noteMode = useStore((state) => state.noteMode)
   const inspectorOpen = useStore((state) => state.inspectorOpen.notes)
   const updateNote = useStore((state) => state.updateNote)
+  const setNoteMode = useStore((state) => state.setNoteMode)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const note = notes.find((item) => item.id === activeNoteId) ?? null
+
+  // 手机宽度默认单栏编辑，避免「编辑 + 预览」上下堆叠占满屏幕。
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px)')
+    const apply = () => {
+      if (query.matches && useStore.getState().noteMode === 'split') setNoteMode('edit')
+    }
+    apply()
+    query.addEventListener('change', apply)
+    return () => query.removeEventListener('change', apply)
+  }, [setNoteMode])
 
   const insertSnippet = (snippet: string, caretBack = 0) => {
     if (!note) return
