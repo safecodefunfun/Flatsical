@@ -1,4 +1,5 @@
-import type { VaultData } from '../types'
+import type { Folder, VaultData } from '../types'
+import { folderPath } from './paths'
 
 export type MergeStrategy = 'duplicate' | 'skip' | 'overwrite'
 
@@ -13,6 +14,47 @@ function normalizeTitle(title: string): string {
   return title.trim().toLowerCase()
 }
 
+function folderKey(folders: Folder[], folderId: string): string {
+  return folderPath(folders, folderId).join('/').toLowerCase()
+}
+
+/**
+ * 把导入文件夹映射到现有文件夹：同名同路径直接复用，避免重复导入产生
+ * 「文件夹甲」「文件夹甲 2」这类同名目录。
+ */
+function resolveIncomingFolders(
+  current: Folder[],
+  incoming: Folder[],
+): { folders: Folder[]; folderIdMap: Map<string, string> } {
+  const pathToId = new Map<string, string>()
+  for (const folder of current) {
+    pathToId.set(folderKey(current, folder.id), folder.id)
+  }
+
+  const folderIdMap = new Map<string, string>()
+  const added: Folder[] = []
+  const ordered = [...incoming].sort(
+    (a, b) => folderPath(incoming, a.id).length - folderPath(incoming, b.id).length,
+  )
+
+  for (const folder of ordered) {
+    const path = folderPath(incoming, folder.id).map((segment) => segment.toLowerCase())
+    const key = path.join('/')
+    const existing = pathToId.get(key)
+    if (existing) {
+      folderIdMap.set(folder.id, existing)
+      continue
+    }
+    const parentKey = path.slice(0, -1).join('/')
+    const parentId = parentKey ? (pathToId.get(parentKey) ?? null) : null
+    pathToId.set(key, folder.id)
+    folderIdMap.set(folder.id, folder.id)
+    added.push({ id: folder.id, name: folder.name, parentId })
+  }
+
+  return { folders: added, folderIdMap }
+}
+
 /**
  * 计算「当前知识库 + 导入数据」的合并结果。
  * 只影响笔记/文件夹/画布/导图的集合，不改动 `VaultData` 结构本身。
@@ -22,13 +64,13 @@ export function planVaultMerge(
   incoming: VaultData,
   strategy: MergeStrategy = 'duplicate',
 ): MergePlan {
-  const folderIds = new Set(current.folders.map((folder) => folder.id))
-  const folders = [...current.folders]
-  for (const folder of incoming.folders) {
-    if (folderIds.has(folder.id)) continue
-    folderIds.add(folder.id)
-    folders.push(folder)
-  }
+  const { folders: incomingFolders, folderIdMap } = resolveIncomingFolders(
+    current.folders,
+    incoming.folders,
+  )
+  const folders = [...current.folders, ...incomingFolders]
+  const remapFolder = (folderId: string | null): string | null =>
+    folderId ? (folderIdMap.get(folderId) ?? folderId) : null
 
   const noteIds = new Set(current.notes.map((note) => note.id))
   const notes = [...current.notes]
@@ -49,7 +91,7 @@ export function planVaultMerge(
         notes[index] = {
           ...notes[index],
           content: note.content,
-          folderId: note.folderId,
+          folderId: remapFolder(note.folderId),
           updatedAt: Math.max(notes[index].updatedAt, note.updatedAt),
         }
         updatedNotes += 1
@@ -58,7 +100,7 @@ export function planVaultMerge(
     }
     if (noteIds.has(note.id)) continue
     noteIds.add(note.id)
-    notes.push(note)
+    notes.push({ ...note, folderId: remapFolder(note.folderId) })
     byTitle.set(normalizeTitle(note.title), note.id)
     addedNotes += 1
   }

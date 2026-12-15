@@ -60,4 +60,46 @@ describe('导入合并策略', () => {
     expect(conflicts).toHaveLength(1)
     expect(conflicts[0]).toMatchObject({ currentId: 'a1', incomingId: 'b1' })
   })
+
+  it('同名同路径的导入文件夹复用现有文件夹', () => {
+    const current: VaultData = {
+      ...makeVault([makeNote('a1', '甲')]),
+      folders: [
+        { id: 'f1', name: '项目', parentId: null },
+        { id: 'f2', name: '设计', parentId: 'f1' },
+      ],
+    }
+    const incomingNote: Note = { ...makeNote('b1', '新笔记'), folderId: 'imp2' }
+    const incoming: VaultData = {
+      ...makeVault([incomingNote]),
+      folders: [
+        { id: 'imp1', name: '项目', parentId: null },
+        { id: 'imp2', name: '设计', parentId: 'imp1' },
+      ],
+    }
+    const plan = planVaultMerge(current, incoming, 'duplicate')
+    expect(plan.data.folders).toHaveLength(2)
+    expect(plan.data.folders.map((folder) => folder.id).sort()).toEqual(['f1', 'f2'])
+    expect(plan.data.notes.find((note) => note.id === 'b1')?.folderId).toBe('f2')
+  })
+
+  it('新路径文件夹按父级映射后加入一次', () => {
+    const current: VaultData = {
+      ...makeVault([]),
+      folders: [{ id: 'f1', name: '项目', parentId: null }],
+    }
+    const incomingNote: Note = { ...makeNote('b1', '新笔记'), folderId: 'imp2' }
+    const incoming: VaultData = {
+      ...makeVault([incomingNote]),
+      folders: [
+        { id: 'imp2', name: '复盘', parentId: 'imp1' },
+        { id: 'imp1', name: '项目', parentId: null },
+      ],
+    }
+    const plan = planVaultMerge(current, incoming, 'duplicate')
+    expect(plan.data.folders).toHaveLength(2)
+    const added = plan.data.folders.find((folder) => folder.id === 'imp2')
+    expect(added?.parentId).toBe('f1')
+    expect(plan.data.notes.find((note) => note.id === 'b1')?.folderId).toBe('imp2')
+  })
 })

@@ -1279,11 +1279,11 @@ button:disabled {
   width: 100%;
   max-width: var(--measure);
   margin: 0 auto;
-  padding: 22px 32px 96px;
+  padding: 14px 32px 96px;
 }
 
 .note-head .note-page {
-  padding: 14px 32px 10px;
+  padding: 10px 32px 8px;
 }
 
 .note-title-input {
@@ -1297,7 +1297,7 @@ button:disabled {
   letter-spacing: -0.012em;
   color: var(--text);
   padding: 0;
-  margin: 0 0 6px;
+  margin: 0 0 4px;
 }
 
 .note-title-input::placeholder {
@@ -1317,7 +1317,7 @@ button:disabled {
   flex-wrap: wrap;
   font-size: var(--fs-meta);
   color: var(--text-3);
-  min-height: 28px;
+  min-height: 24px;
 }
 
 .note-meta .spacer {
@@ -3704,7 +3704,8 @@ button:disabled {
     position: fixed;
     inset: 0;
     background: var(--overlay);
-    z-index: calc(var(--z-popover) - 1);
+    /* 遮罩必须位于导轨/底栏之下，否则点击导航会被遮罩吞掉。 */
+    z-index: calc(var(--z-panel) - 1);
   }
 
   .inspector {
@@ -3723,7 +3724,7 @@ button:disabled {
     position: fixed;
     inset: 0;
     background: var(--overlay);
-    z-index: calc(var(--z-popover) - 1);
+    z-index: calc(var(--z-panel) - 1);
   }
 
   .canvas-toolbar .tool {
@@ -3808,6 +3809,11 @@ button:disabled {
     width: min(300px, 86vw);
   }
 
+  /* 底部标签栏保持可点：检查器抽屉不覆盖底栏。 */
+  .inspector {
+    bottom: 56px;
+  }
+
   .topbar {
     padding: 0 8px 0 12px;
   }
@@ -3844,11 +3850,11 @@ button:disabled {
   }
 
   .note-page {
-    padding: 16px 16px 96px;
+    padding: 12px 16px 96px;
   }
 
   .note-head .note-page {
-    padding: 12px 16px 10px;
+    padding: 10px 16px 8px;
   }
 
   .canvas-toolbar {
@@ -3945,11 +3951,11 @@ html[data-density='compact'] .list-item-main {
 }
 
 html[data-density='compact'] .note-page {
-  padding-top: 16px;
+  padding-top: 10px;
 }
 
 html[data-density='compact'] .note-head .note-page {
-  padding-top: 10px;
+  padding-top: 8px;
 }
 
 html[data-density='compact'] .markdown-body,
@@ -3966,7 +3972,7 @@ html[data-density='compact'] .note-meta {
 :root {
   --accent-blue: #3557cc;
   --accent-violet: #6b4ed6;
-  --accent-green: #2f7d54;
+  --accent-green: #286a46;
   --accent-amber: #8a5f0f;
   --accent-rose: #b23a5b;
   --accent-slate: #4a5568;
@@ -3993,26 +3999,30 @@ html[data-theme='dark'] {
   --graph-group-5: #a9b6c9;
 }
 
+html[data-accent='blue'] {
+  --accent-soft: rgba(53, 87, 204, 0.09);
+}
+
 html[data-accent='violet'] {
   --accent: #6b4ed6;
   --accent-hover: #5c41c2;
-  --accent-soft: rgba(107, 78, 214, 0.1);
+  --accent-soft: rgba(107, 78, 214, 0.09);
   --focus-ring: rgba(107, 78, 214, 0.38);
   --selection: rgba(107, 78, 214, 0.18);
 }
 
 html[data-accent='green'] {
-  --accent: #2f7d54;
-  --accent-hover: #286b48;
-  --accent-soft: rgba(47, 125, 84, 0.1);
-  --focus-ring: rgba(47, 125, 84, 0.36);
-  --selection: rgba(47, 125, 84, 0.18);
+  --accent: #286a46;
+  --accent-hover: #215c3c;
+  --accent-soft: rgba(40, 106, 70, 0.09);
+  --focus-ring: rgba(40, 106, 70, 0.36);
+  --selection: rgba(40, 106, 70, 0.18);
 }
 
 html[data-accent='amber'] {
   --accent: #8a5f0f;
   --accent-hover: #75500c;
-  --accent-soft: rgba(138, 95, 15, 0.11);
+  --accent-soft: rgba(138, 95, 15, 0.1);
   --focus-ring: rgba(138, 95, 15, 0.34);
   --selection: rgba(138, 95, 15, 0.18);
 }
@@ -4020,7 +4030,7 @@ html[data-accent='amber'] {
 html[data-accent='rose'] {
   --accent: #b23a5b;
   --accent-hover: #9a3150;
-  --accent-soft: rgba(178, 58, 91, 0.1);
+  --accent-soft: rgba(178, 58, 91, 0.09);
   --focus-ring: rgba(178, 58, 91, 0.34);
   --selection: rgba(178, 58, 91, 0.18);
 }
@@ -4028,7 +4038,7 @@ html[data-accent='rose'] {
 html[data-accent='slate'] {
   --accent: #4a5568;
   --accent-hover: #3d4657;
-  --accent-soft: rgba(74, 85, 104, 0.1);
+  --accent-soft: rgba(74, 85, 104, 0.09);
   --focus-ring: rgba(74, 85, 104, 0.34);
   --selection: rgba(74, 85, 104, 0.18);
 }
@@ -4783,6 +4793,17 @@ html[data-theme='dark'][data-accent='slate'] {
 
   .note-pane {
     overflow: visible !important;
+  }
+
+  /* 分栏模式下只打印渲染后的预览，避免原始 Markdown 与预览重复、正文被裁切。 */
+  .note-body.mode-split > .note-pane:not(.is-preview) {
+    display: none !important;
+  }
+
+  .note-body.mode-split .note-pane.is-preview {
+    flex: 1 1 auto !important;
+    max-width: none !important;
+    border: none !important;
   }
 
   .note-pane.is-preview {

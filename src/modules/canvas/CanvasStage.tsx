@@ -206,23 +206,19 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     return () => clearTimeout(timer)
   }, [canvas.id, transform])
 
-  // 视口尺寸变化（窗口缩放、侧栏/检查器开合）后重新适配，避免节点被裁切。
+  // 只在「窗口」尺寸变化后重新适配，避免开合侧栏/检查器时覆盖用户已保存的视口。
   const fitViewRef = useRef(fitView)
   useEffect(() => {
     fitViewRef.current = fitView
   }, [fitView])
 
   useEffect(() => {
-    const element = viewportRef.current
-    if (!element || typeof ResizeObserver === 'undefined') return
-    let width = element.clientWidth
-    let height = element.clientHeight
+    let width = window.innerWidth
+    let height = window.innerHeight
     let timer: ReturnType<typeof setTimeout> | null = null
-    const observer = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect
-      if (!rect) return
-      const nextWidth = Math.round(rect.width)
-      const nextHeight = Math.round(rect.height)
+    const onResize = () => {
+      const nextWidth = window.innerWidth
+      const nextHeight = window.innerHeight
       if (nextWidth === 0 || nextHeight === 0) return
       if (Math.abs(nextWidth - width) < 40 && Math.abs(nextHeight - height) < 40) {
         width = nextWidth
@@ -233,10 +229,10 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
       height = nextHeight
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => fitViewRef.current(), 180)
-    })
-    observer.observe(element)
+    }
+    window.addEventListener('resize', onResize)
     return () => {
-      observer.disconnect()
+      window.removeEventListener('resize', onResize)
       if (timer) clearTimeout(timer)
     }
   }, [])

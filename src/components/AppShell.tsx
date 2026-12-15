@@ -51,8 +51,20 @@ export function AppShell() {
   const sidebarWidth = useStore((state) => state.sidebarWidth)
   const inspectorWidth = useStore((state) => state.inspectorWidth)
   const setPanelWidth = useStore((state) => state.setPanelWidth)
+  const dataNotes = useStore((state) => state.data.notes)
+  const dataCanvases = useStore((state) => state.data.canvases)
+  const dataMindMaps = useStore((state) => state.data.mindmaps)
+  const activeNoteId = useStore((state) => state.activeNoteId)
   const [resizing, setResizing] = useState<'sidebar' | 'inspector' | null>(null)
   const resizingRef = useRef<'sidebar' | 'inspector' | null>(null)
+
+  // 只有当前视图确实会渲染检查器时才显示遮罩/拖拽手柄，避免空数据时整屏被灰色遮罩盖住。
+  const hasInspector =
+    view !== 'graph' &&
+    inspectorOpen[view] &&
+    ((view === 'notes' && dataNotes.some((note) => note.id === activeNoteId)) ||
+      (view === 'canvas' && dataCanvases.length > 0) ||
+      (view === 'mindmap' && dataMindMaps.length > 0))
 
   const exportRawSnapshot = () => {
     if (!loadIssue) return
@@ -239,12 +251,12 @@ export function AppShell() {
             {view === 'mindmap' && <MindMapModule />}
             {view === 'graph' && <GraphView />}
           </Suspense>
-          {view !== 'graph' && inspectorOpen[view] && (
+          {hasInspector && (
             <div className="inspector-scrim" onClick={() => toggleInspector(view)} />
           )}
         </div>
       </div>
-      {view !== 'graph' && inspectorOpen[view] && (
+      {hasInspector && (
         <div
           className="panel-resizer is-inspector"
           role="separator"

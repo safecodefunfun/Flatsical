@@ -474,7 +474,7 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
         <button
           type="button"
           className="zoom-value"
-          aria-label="重置为 100%"
+          aria-label={`${Math.round(transform.scale * 100)}%，重置为 100%`}
           title="重置为 100%"
           onClick={() => zoomBy(1 / transform.scale)}
         >
