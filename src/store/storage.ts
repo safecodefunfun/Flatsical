@@ -2,6 +2,35 @@ import type { VaultData, ViewMode } from '../types'
 import type { Note, CanvasDoc, Folder, MindMapDoc } from '../types'
 
 export const STORAGE_KEY = 'flatsical:v1'
+/** 无法解析/校验失败的原始快照会先备份到这里，避免被种子数据覆盖后丢失。 */
+export const BACKUP_KEY = 'flatsical:v1:corrupt'
+
+export interface LoadIssue {
+  reason: 'unparsable' | 'invalid'
+  raw: string
+  backupKey: string
+}
+
+let pendingLoadIssue: LoadIssue | null = null
+
+/** 读取启动时检测到的问题快照（只在本模块内记录一次）。 */
+export function getPendingLoadIssue(): LoadIssue | null {
+  return pendingLoadIssue
+}
+
+export function clearPendingLoadIssue(): void {
+  pendingLoadIssue = null
+}
+
+function rememberLoadIssue(reason: LoadIssue['reason'], raw: string): void {
+  let backupKey = BACKUP_KEY
+  try {
+    window.localStorage.setItem(BACKUP_KEY, raw)
+  } catch {
+    // 备份写入失败（配额/隐私模式）时仍保留内存中的原文，供本次会话导出。
+  }
+  pendingLoadIssue = { reason, raw, backupKey }
+}
 
 export interface PersistedState {
   data: VaultData
@@ -73,8 +102,17 @@ export function loadPersistedState(): PersistedState | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<PersistedState>
-    if (!isValidVault(parsed.data)) return null
+    let parsed: Partial<PersistedState>
+    try {
+      parsed = JSON.parse(raw) as Partial<PersistedState>
+    } catch {
+      rememberLoadIssue('unparsable', raw)
+      return null
+    }
+    if (!isValidVault(parsed.data)) {
+      rememberLoadIssue('invalid', raw)
+      return null
+    }
     const data = normalizeVault(parsed.data)
     const activeCanvasId =
       data.canvases.find((canvas) => canvas.id === parsed.activeCanvasId)?.id ??

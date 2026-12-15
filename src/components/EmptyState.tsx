@@ -8,6 +8,7 @@ export function EmptyState({
   description,
   primary,
   secondary,
+  tertiary,
   hint,
   children,
 }: {
@@ -16,6 +17,7 @@ export function EmptyState({
   description: ReactNode
   primary?: ReactNode
   secondary?: ReactNode
+  tertiary?: ReactNode
   hint?: ReactNode
   children?: ReactNode
 }) {
@@ -27,10 +29,11 @@ export function EmptyState({
         </div>
         <h2>{title}</h2>
         <p>{description}</p>
-        {(primary || secondary) && (
+        {(primary || secondary || tertiary) && (
           <div className="empty-actions">
             {primary}
             {secondary}
+            {tertiary}
           </div>
         )}
         {hint && <span className="empty-hintline">{hint}</span>}

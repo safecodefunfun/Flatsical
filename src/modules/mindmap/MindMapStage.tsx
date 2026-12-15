@@ -288,10 +288,9 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
               <div
                 key={node.id}
                 data-mindmap-node={node.id}
-                role="button"
+                role="group"
                 tabIndex={0}
-                aria-label={`主题：${node.text || '未命名主题'}`}
-                aria-pressed={selected}
+                aria-label={`主题：${node.text || '未命名主题'}${selected ? '（已选中）' : ''}`}
                 className={`mindmap-node depth-${Math.min(node.depth, 2)} ${branch}${
                   node.side === 'root' ? ' mindmap-root' : ''
                 }${selected ? ' is-selected' : ''}${editing ? ' is-editing' : ''}${

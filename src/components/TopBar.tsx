@@ -23,7 +23,6 @@ const VIEW_LABEL = {
 export function AppHeader() {
   const view = useStore((state) => state.view)
   const data = useStore((state) => state.data)
-  const setView = useStore((state) => state.setView)
   const activeNoteId = useStore((state) => state.activeNoteId)
   const activeCanvasId = useStore((state) => state.activeCanvasId)
   const activeMindMapId = useStore((state) => state.activeMindMapId)
@@ -94,10 +93,16 @@ export function AppHeader() {
     }
   }
 
-  const items: MenuItemSpec[] = [
-    { label: '导出知识库 ZIP（Markdown）', icon: 'download', onSelect: exportZip },
-    { label: '导出完整 JSON 快照', icon: 'download', onSelect: exportJson },
-  ]
+  const items: MenuItemSpec[] = []
+  if (view === 'canvas' || view === 'mindmap') {
+    items.push({
+      label: view === 'canvas' ? '重命名当前画布' : '重命名当前导图',
+      icon: 'edit',
+      onSelect: () => startRename((view === 'canvas' ? canvas?.title : mindmap?.title) ?? ''),
+    })
+  }
+  items.push({ label: '导出知识库 ZIP（Markdown）', icon: 'download', onSelect: exportZip })
+  items.push({ label: '导出完整 JSON 快照', icon: 'download', onSelect: exportJson })
   if (canvas) {
     items.push({ label: '导出当前画布 Markdown', icon: 'canvas', onSelect: exportCanvas })
   }
@@ -108,9 +113,7 @@ export function AppHeader() {
   return (
     <header className="topbar">
       <nav className="crumbs" aria-label="位置">
-        <button type="button" className="crumb-link" onClick={() => setView('notes')}>
-          {VIEW_LABEL[view]}
-        </button>
+        <span className="crumb-link">{VIEW_LABEL[view]}</span>
         {view === 'notes' &&
           path.map((segment, index) => (
             <span key={`${segment}-${index}`} className="crumb-group">
@@ -138,14 +141,7 @@ export function AppHeader() {
                 }}
               />
             ) : (
-              <button
-                type="button"
-                className="crumb-title-btn"
-                title="点击重命名"
-                onClick={() => startRename((view === 'canvas' ? canvas?.title : mindmap?.title) ?? '')}
-              >
-                {(view === 'canvas' ? canvas?.title : mindmap?.title) ?? '未命名'}
-              </button>
+              (view === 'canvas' ? canvas?.title : mindmap?.title) ?? '未命名'
             )}
           </span>
         )}

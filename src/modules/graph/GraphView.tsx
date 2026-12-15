@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../../store/useStore'
 import { buildNoteGraph, extractSubgraph, layoutGraph } from '../../lib/graph'
-import { collectVaultTags, extractTags } from '../../lib/markdown'
+import { collectVaultTags, countWords, extractTags, getBacklinks } from '../../lib/markdown'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon } from '../../components/Icon'
 
@@ -47,7 +47,9 @@ export function GraphView() {
   const createNote = useStore((state) => state.createNote)
   const setActiveNote = useStore((state) => state.setActiveNote)
   const setView = useStore((state) => state.setView)
+  const deleteNote = useStore((state) => state.deleteNote)
   const [hovered, setHovered] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [scope, setScope] = useState<Scope>('all')
@@ -57,6 +59,8 @@ export function GraphView() {
   const movedRef = useRef(false)
   const svgRef = useRef<SVGSVGElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
+  const captureRef = useRef<Element | null>(null)
+  const clickTimerRef = useRef<number | null>(null)
 
   const allTags = useMemo(() => collectVaultTags(notes), [notes])
 
@@ -106,7 +110,7 @@ export function GraphView() {
   }, [baseNodes, scope])
 
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes])
-  const focusId = hovered ?? activeNoteId
+  const focusId = hovered ?? selectedId ?? activeNoteId
   const neighbors = useMemo(() => {
     const set = new Set<string>()
     if (!focusId) return set
@@ -178,10 +182,11 @@ export function GraphView() {
       originY: transform.y,
     }
     movedRef.current = false
+    captureRef.current = event.currentTarget
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
-  const onNodePointerDown = (event: React.PointerEvent, nodeId: string) => {
+  const onNodePointerDown = (event: React.PointerEvent<SVGGElement>, nodeId: string) => {
     if (event.button !== 0) return
     event.stopPropagation()
     const node = byId.get(nodeId)
@@ -197,7 +202,9 @@ export function GraphView() {
       moved: false,
     }
     movedRef.current = false
-    svgRef.current?.setPointerCapture(event.pointerId)
+    // 捕获落在节点自身，避免根级捕获把后续 click 重定向到 svg 导致点击失效。
+    captureRef.current = event.currentTarget
+    event.currentTarget.setPointerCapture(event.pointerId)
   }
 
   const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -225,18 +232,83 @@ export function GraphView() {
 
   const onPointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
     dragRef.current = null
+    const capture = captureRef.current
+    captureRef.current = null
+    if (!capture) return
     try {
-      event.currentTarget.releasePointerCapture(event.pointerId)
+      capture.releasePointerCapture(event.pointerId)
     } catch {
       // 指针可能已被浏览器释放。
     }
   }
+
+  useEffect(
+    () => () => {
+      if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current)
+    },
+    [],
+  )
 
   const openNote = (noteId: string) => {
     if (movedRef.current) return
     setActiveNote(noteId)
     setView('notes')
   }
+
+  const centerOn = (nodeId: string) => {
+    const node = byId.get(nodeId)
+    if (!node) return
+    const k = clamp(Math.max(transform.k, 1.4), MIN_ZOOM, MAX_ZOOM)
+    setTransform({ k, x: WIDTH / 2 - node.x * k, y: HEIGHT / 2 - node.y * k })
+  }
+
+  /** 单击打开笔记，双击（240ms 内两次）改为居中聚焦，不离开图谱。 */
+  const onNodeClick = (nodeId: string) => {
+    if (movedRef.current) return
+    setSelectedId(nodeId)
+    if (clickTimerRef.current !== null) {
+      window.clearTimeout(clickTimerRef.current)
+      clickTimerRef.current = null
+      centerOn(nodeId)
+      return
+    }
+    clickTimerRef.current = window.setTimeout(() => {
+      clickTimerRef.current = null
+      openNote(nodeId)
+    }, 240)
+  }
+
+  const moveNodeBy = (nodeId: string, dx: number, dy: number) => {
+    const node = byId.get(nodeId)
+    if (!node) return
+    setOverrides((previous) => ({
+      ...previous,
+      [nodeId]: { x: (previous[nodeId]?.x ?? node.x) + dx, y: (previous[nodeId]?.y ?? node.y) + dy },
+    }))
+  }
+
+  const summaryNote = useMemo(() => {
+    const id = hovered ?? selectedId ?? activeNoteId
+    if (!id) return null
+    const note = notes.find((item) => item.id === id)
+    if (!note) return null
+    const node = byId.get(id)
+    return {
+      id,
+      title: note.title,
+      degree: node?.degree ?? 0,
+      tags: extractTags(note.content),
+      backlinks: getBacklinks(notes, id).length,
+      words: countWords(note.content),
+      excerpt: note.content
+        .replace(/!\[\[[^\]]*\]\]/g, '')
+        .replace(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g, '$1')
+        .replace(/[#>*`_\-]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 90),
+    }
+  }, [activeNoteId, byId, hovered, notes, selectedId])
 
   const filtersActive = Boolean(query) || selectedTags.length > 0 || scope !== 'all'
 
@@ -392,44 +464,122 @@ export function GraphView() {
                 {nodes.map((node) => {
                   const radius = 7 + Math.min(node.degree, 12) * 1.1
                   const highlighted = focusId === null || neighbors.has(node.id)
+                  const visibleLabel =
+                    node.title.length > 14 ? `${node.title.slice(0, 14)}…` : node.title
+                  const selected = selectedId === node.id
                   return (
                     <g
                       key={node.id}
                       className={`graph-node${highlighted ? '' : ' is-dimmed'}${
                         node.id === activeNoteId ? ' is-active' : ''
-                      }`}
+                      }${selected ? ' is-selected' : ''}`}
                       transform={`translate(${node.x} ${node.y})`}
                       role="button"
                       tabIndex={0}
-                      aria-label={`${node.title}，${node.degree} 条连接`}
+                      aria-label={`${visibleLabel}，${node.degree} 条连接`}
+                      aria-pressed={selected}
                       onPointerDown={(event) => onNodePointerDown(event, node.id)}
                       onMouseEnter={() => setHovered(node.id)}
                       onMouseLeave={() => setHovered(null)}
-                      onFocus={() => setHovered(node.id)}
+                      onFocus={() => {
+                        setHovered(node.id)
+                        setSelectedId(node.id)
+                      }}
                       onBlur={() => setHovered(null)}
-                      onClick={() => openNote(node.id)}
+                      onClick={() => onNodeClick(node.id)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
                           event.preventDefault()
                           movedRef.current = false
+                          setSelectedId(node.id)
                           openNote(node.id)
+                          return
                         }
+                        if (event.key === 'Delete' || event.key === 'Backspace') {
+                          event.preventDefault()
+                          deleteNote(node.id)
+                          return
+                        }
+                        const step = event.shiftKey ? 60 : 20
+                        const deltas: Record<string, { x: number; y: number }> = {
+                          ArrowLeft: { x: -step, y: 0 },
+                          ArrowRight: { x: step, y: 0 },
+                          ArrowUp: { x: 0, y: -step },
+                          ArrowDown: { x: 0, y: step },
+                        }
+                        const delta = deltas[event.key]
+                        if (!delta) return
+                        event.preventDefault()
+                        setSelectedId(node.id)
+                        moveNodeBy(node.id, delta.x, delta.y)
                       }}
                     >
                       <circle r={radius + 14} className="graph-node-hit" />
                       <circle r={radius + 7} className="graph-node-halo" />
                       <circle r={radius} className="graph-node-dot" />
                       <text y={radius + 18} textAnchor="middle" className="graph-node-label">
-                        {node.title.length > 14 ? `${node.title.slice(0, 14)}…` : node.title}
+                        {visibleLabel}
                       </text>
                       <title>
-                        {node.title} · {node.degree} 条连接
+                        {node.title} · {node.degree} 条连接 · 单击打开，双击居中
                       </title>
                     </g>
                   )
                 })}
               </g>
             </svg>
+            {summaryNote && (
+              <aside className="graph-summary" aria-label="选中节点摘要">
+                <div className="graph-summary-head">
+                  <span className="graph-summary-title">{summaryNote.title}</span>
+                  <button
+                    type="button"
+                    className="icon-btn is-sm"
+                    aria-label="清除选中"
+                    title="清除选中"
+                    onClick={() => {
+                      setSelectedId(null)
+                      setHovered(null)
+                    }}
+                  >
+                    <Icon name="x" size={12} />
+                  </button>
+                </div>
+                <div className="graph-summary-meta">
+                  {summaryNote.degree} 条连接 · {summaryNote.backlinks} 条反链 · {summaryNote.words} 字
+                </div>
+                {summaryNote.tags.length > 0 && (
+                  <div className="graph-summary-tags">
+                    {summaryNote.tags.map((tag) => (
+                      <span key={tag} className="chip chip-accent">
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {summaryNote.excerpt && (
+                  <p className="graph-summary-excerpt">{summaryNote.excerpt}</p>
+                )}
+                <div className="graph-summary-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => openNote(summaryNote.id)}
+                  >
+                    <Icon name="book" size={14} />
+                    打开笔记
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => centerOn(summaryNote.id)}
+                  >
+                    <Icon name="fit" size={14} />
+                    居中聚焦
+                  </button>
+                </div>
+              </aside>
+            )}
             <div className="zoom-control">
               <button
                 type="button"
@@ -443,7 +593,7 @@ export function GraphView() {
               <button
                 type="button"
                 className="zoom-value"
-                aria-label="重置缩放"
+                aria-label={`缩放 ${Math.round(transform.k * 100)}%`}
                 title="重置为 100%"
                 onClick={resetView}
               >

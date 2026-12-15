@@ -14,7 +14,7 @@ import {
   type VaultData,
   type ViewMode,
 } from '../types'
-import { loadPersistedState, type SaveStatus } from './storage'
+import { clearPendingLoadIssue, getPendingLoadIssue, loadPersistedState, type LoadIssue, type SaveStatus } from './storage'
 import { resolveNote } from '../lib/markdown'
 import { createMindMapTemplate, type MindMapDirection } from '../lib/mindmap'
 import { anchorPoint, edgeMidpoint, nearestAnchor } from '../lib/geometry'
@@ -98,6 +98,9 @@ interface StoreState {
   recentItems: RecentItem[]
   mindmapHistory: Record<string, MindMapHistory>
   mindmapDirection: MindMapDirection
+  /** 启动时发现无法读取的本地快照：保留原始值并提示，避免静默覆盖。 */
+  loadIssue: LoadIssue | null
+  dismissLoadIssue: () => void
 
   setView: (view: ViewMode) => void
   setActiveNote: (noteId: string | null) => void
@@ -327,6 +330,11 @@ export const useStore = create<StoreState>()((set, get) => ({
   recentItems: initialNoteId ? [{ kind: 'note', id: initialNoteId }] : [],
   mindmapHistory: {},
   mindmapDirection: initialPrefs.mindmapDirection,
+  loadIssue: getPendingLoadIssue(),
+  dismissLoadIssue: () => {
+    clearPendingLoadIssue()
+    set({ loadIssue: null })
+  },
 
   setView: (view) => set({ view }),
   setActiveNote: (noteId) =>
@@ -825,6 +833,11 @@ export const useStore = create<StoreState>()((set, get) => ({
     const nodeIds = new Set(state.selectedNodeIds)
     const edgeId = state.selectedEdgeId
     if (nodeIds.size === 0 && !edgeId) return
+    const snapshot = snapshotOf(state)
+    const removedEdges = canvas.edges.filter(
+      (edge) =>
+        edge.id === edgeId || nodeIds.has(edge.from.nodeId) || nodeIds.has(edge.to.nodeId),
+    ).length
     state.updateCanvas(
       canvas.id,
       (current) => ({
@@ -839,7 +852,14 @@ export const useStore = create<StoreState>()((set, get) => ({
       }),
       true,
     )
-    set({ selectedNodeIds: [], selectedEdgeId: null })
+    set({ selectedNodeIds: [], selectedEdgeId: null, undoSnapshot: snapshot })
+    const message =
+      nodeIds.size > 0
+        ? `已删除 ${nodeIds.size} 个节点${removedEdges > 0 ? `与 ${removedEdges} 条连线` : ''}`
+        : '已删除连线'
+    get().notify(message, {
+      action: { label: '撤销', run: () => get().restoreUndo() && get().notify('已恢复删除') },
+    })
   },
 
   duplicateSelected: () => {

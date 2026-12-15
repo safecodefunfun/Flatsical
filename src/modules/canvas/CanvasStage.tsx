@@ -193,6 +193,41 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvas.id])
 
+  // 视口尺寸变化（窗口缩放、侧栏/检查器开合）后重新适配，避免节点被裁切。
+  const fitViewRef = useRef(fitView)
+  useEffect(() => {
+    fitViewRef.current = fitView
+  }, [fitView])
+
+  useEffect(() => {
+    const element = viewportRef.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    let width = element.clientWidth
+    let height = element.clientHeight
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect
+      if (!rect) return
+      const nextWidth = Math.round(rect.width)
+      const nextHeight = Math.round(rect.height)
+      if (nextWidth === 0 || nextHeight === 0) return
+      if (Math.abs(nextWidth - width) < 40 && Math.abs(nextHeight - height) < 40) {
+        width = nextWidth
+        height = nextHeight
+        return
+      }
+      width = nextWidth
+      height = nextHeight
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => fitViewRef.current(), 180)
+    })
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      if (timer) clearTimeout(timer)
+    }
+  }, [])
+
   // 滚轮：默认平移（触控板双指），⌘/Ctrl + 滚轮才缩放；缩放围绕指针。
   useEffect(() => {
     const element = viewportRef.current
@@ -928,10 +963,11 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
               <div
                 key={node.id}
                 data-node-id={node.id}
-                role="button"
+                role="group"
                 tabIndex={0}
-                aria-label={`节点：${label}${noteTitle ? `，关联笔记 ${noteTitle}` : ''}`}
-                aria-pressed={selected}
+                aria-label={`节点：${label}${selected ? '（已选中）' : ''}${
+                  noteTitle ? `，关联笔记 ${noteTitle}` : ''
+                }`}
                 className={`canvas-node shape-${node.shape} color-${node.color}${
                   selected ? ' is-selected' : ''
                 }${editing ? ' is-editing' : ''}${connecting ? ' is-connect-target' : ''}${
@@ -1124,7 +1160,7 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
           <button
             type="button"
             className="zoom-value"
-            aria-label="缩放选项"
+            aria-label={`缩放 ${Math.round(transform.scale * 100)}%`}
             aria-expanded={zoomMenu}
             title="缩放选项"
             onClick={(event) => {

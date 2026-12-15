@@ -9,6 +9,8 @@ import { MindMapSidebar } from './MindMapSidebar'
 import { Toast } from './Toast'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CommandPalette } from './CommandPalette'
+import { Icon } from './Icon'
+import { downloadText } from '../lib/download'
 import { NotesModule } from '../modules/notes/NotesModule'
 import { CanvasModule } from '../modules/canvas/CanvasModule'
 import { MindMapModule } from '../modules/mindmap/MindMapModule'
@@ -29,6 +31,18 @@ export function AppShell() {
   const openPalette = useStore((state) => state.openPalette)
   const inspectorOpen = useStore((state) => state.inspectorOpen)
   const setSidebarOpen = useStore((state) => state.setSidebarOpen)
+  const loadIssue = useStore((state) => state.loadIssue)
+  const dismissLoadIssue = useStore((state) => state.dismissLoadIssue)
+
+  const exportRawSnapshot = () => {
+    if (!loadIssue) return
+    downloadText(
+      loadIssue.raw,
+      `flatsical-raw-snapshot-${new Date().toISOString().slice(0, 10)}.txt`,
+      'text/plain;charset=utf-8',
+    )
+    notify('已导出原始快照（内容未做修改）', { tone: 'success' })
+  }
 
   useEffect(() => {
     applyTheme(theme)
@@ -92,6 +106,23 @@ export function AppShell() {
       )}
       <div className="main-column">
         <AppHeader />
+        {loadIssue && (
+          <div className="data-alert" role="alert">
+            <Icon name="alert" size={13} />
+            <span>本地快照无法读取，已保留原始内容并载入示例数据。</span>
+            <button type="button" className="data-alert-action" onClick={exportRawSnapshot}>
+              导出原始快照
+            </button>
+            <button
+              type="button"
+              className="icon-btn is-sm"
+              aria-label="关闭快照提示"
+              onClick={dismissLoadIssue}
+            >
+              <Icon name="x" size={12} />
+            </button>
+          </div>
+        )}
         <div className="work-area">
           {view === 'notes' && <NotesModule />}
           {view === 'canvas' && <CanvasModule />}

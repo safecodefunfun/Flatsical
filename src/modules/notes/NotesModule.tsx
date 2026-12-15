@@ -29,6 +29,7 @@ const MODE_LABELS: { mode: NoteMode; label: string; icon: 'book' | 'edit' | 'spl
 function NotesEmptyState() {
   const notes = useStore((state) => state.data.notes)
   const createNote = useStore((state) => state.createNote)
+  const createCanvas = useStore((state) => state.createCanvas)
   const setActiveNote = useStore((state) => state.setActiveNote)
   const recent = useMemo(
     () => [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5),
@@ -53,6 +54,12 @@ function NotesEmptyState() {
             icon={<Icon name="upload" size={14} />}
             label="导入 Markdown"
           />
+        }
+        tertiary={
+          <button className="btn" onClick={() => createCanvas('未命名画布')}>
+            <Icon name="canvas" size={14} />
+            新建画布
+          </button>
         }
         hint="数据只保存在本机 · ⌘S 可立即保存"
       />
@@ -274,11 +281,9 @@ function NoteHeader({
 function NoteEditor({
   note,
   textareaRef,
-  insertSnippet,
 }: {
   note: Note
   textareaRef: RefObject<HTMLTextAreaElement>
-  insertSnippet: (snippet: string, caretBack?: number) => void
 }) {
   const noteMode = useStore((state) => state.noteMode)
   const updateNote = useStore((state) => state.updateNote)
@@ -379,7 +384,7 @@ function NoteEditor({
                     })
                     return
                   }
-                  if (event.key === 'Enter' || event.key === 'Tab') {
+                  if (event.key === 'Enter') {
                     if (slashItems.length > 0) {
                       event.preventDefault()
                       pickSlash(slashItems[Math.min(slash.active, slashItems.length - 1)].id)
@@ -391,10 +396,15 @@ function NoteEditor({
                     setSlash(null)
                     return
                   }
+                  if (event.key === 'Tab') {
+                    // Tab 交给浏览器移动焦点（斜杠菜单同时关闭），避免键盘焦点被困在正文。
+                    setSlash(null)
+                    return
+                  }
                 }
-                if (event.key === 'Tab') {
-                  event.preventDefault()
-                  insertSnippet('  ')
+                if (event.key === 'Escape') {
+                  // 无菜单时 Esc 直接离开编辑器，作为额外的键盘出口。
+                  event.currentTarget.blur()
                 }
               }}
             />
@@ -610,7 +620,7 @@ export function NotesModule() {
         {note ? (
           <>
             <NoteHeader note={note} insertSnippet={insertSnippet} />
-            <NoteEditor note={note} textareaRef={textareaRef} insertSnippet={insertSnippet} />
+            <NoteEditor note={note} textareaRef={textareaRef} />
           </>
         ) : (
           <NotesEmptyState />
