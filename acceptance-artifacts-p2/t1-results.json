@@ -1,0 +1,114 @@
+{
+  "results": [
+    {
+      "name": "D-02 笔记正文 Tab 焦点可离开",
+      "ok": true,
+      "detail": "start=note-textarea after={\"cls\":\"rail-btn\",\"tag\":\"BUTTON\",\"label\":\"画布\",\"text\":\"\"}"
+    },
+    {
+      "name": "D-02 Shift+Tab 可离开正文",
+      "ok": true,
+      "detail": "after=icon-btn"
+    },
+    {
+      "name": "笔记·浅色 axe",
+      "ok": true,
+      "detail": "contrast=0, other=none"
+    },
+    {
+      "name": "D-03 笔记浅色对比度",
+      "ok": true,
+      "detail": "no violations"
+    },
+    {
+      "name": "笔记·深色 axe",
+      "ok": true,
+      "detail": "contrast=0, other=none"
+    },
+    {
+      "name": "P2-5 快捷键面板打开",
+      "ok": true,
+      "detail": "{\"groups\":[\"全局\",\"画布\",\"思维导图\",\"关系图谱\"],\"rows\":22,\"focus\":\"关闭快捷键面板\"}"
+    },
+    {
+      "name": "P2-5 Esc 关闭快捷键面板",
+      "ok": true,
+      "detail": "remaining=0"
+    },
+    {
+      "name": "P2-4 密度模式生效",
+      "ok": true,
+      "detail": "row 30->27, attr=compact"
+    },
+    {
+      "name": "P2-4 密度写入 prefs",
+      "ok": true,
+      "detail": "prefs.density=compact"
+    },
+    {
+      "name": "P2-8 强调色预设数量",
+      "ok": true,
+      "detail": "swatches=6"
+    },
+    {
+      "name": "P2-8 六套强调色应用",
+      "ok": true,
+      "detail": "blue:#3557cc violet:#6b4ed6 green:#2f7d54 amber:#8a5f0f rose:#b23a5b slate:#4a5568"
+    },
+    {
+      "name": "P2-8 强调色按钮/选中态对比度 ≥4.5",
+      "ok": true,
+      "detail": "all ok"
+    },
+    {
+      "name": "D-08 600px 触控目标 ≥44",
+      "ok": true,
+      "detail": "small=0/10 []"
+    },
+    {
+      "name": "图谱·浅色 axe",
+      "ok": true,
+      "detail": "contrast=0, other=none"
+    },
+    {
+      "name": "D-01 图谱单击打开笔记",
+      "ok": true,
+      "detail": "{\"rail\":\"知识库\",\"noteTitle\":\"欢迎使用 Flatsical\"}"
+    },
+    {
+      "name": "D-06 图谱键盘方向键/Delete",
+      "ok": true,
+      "detail": "transform=translate(717.3072909381765 313.21403529170055) nodes 3->2 toast=已删除「欢迎使用 Flatsical」撤销"
+    },
+    {
+      "name": "D-06 图谱删除可恢复",
+      "ok": true,
+      "detail": "nodes=3/3"
+    },
+    {
+      "name": "图谱·深色 axe",
+      "ok": true,
+      "detail": "contrast=0, other=none"
+    },
+    {
+      "name": "P2-7 图谱按文件夹着色",
+      "ok": false,
+      "detail": "toggle=0 groups={\"group-3\":3}"
+    },
+    {
+      "name": "P2-6 打印隐藏外壳",
+      "ok": false,
+      "detail": "{\"rail\":\"none\",\"sidebar\":\"missing\",\"topbar\":\"none\",\"textarea\":\"block\",\"text\":\"\",\"bodyScroll\":1440}"
+    },
+    {
+      "name": "控制台错误",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "lightContrastNodes": [],
+  "lightAxe": [],
+  "darkAxe": [],
+  "graphAxeLight": [],
+  "graphAxeDark": []
+}

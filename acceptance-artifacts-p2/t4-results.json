@@ -1,0 +1,112 @@
+[
+  {
+    "name": "P1-1 命令面板回归",
+    "ok": true,
+    "detail": "{\"view\":\"知识库\",\"title\":\"主验收笔记\"}"
+  },
+  {
+    "name": "P2-5 非输入态按 ? 打开帮助",
+    "ok": true,
+    "detail": "sheet=1"
+  },
+  {
+    "name": "P1-3 / 命令菜单回归",
+    "ok": true,
+    "detail": "{\"items\":7,\"visible\":true}"
+  },
+  {
+    "name": "P1-3 双链 hover 预览回归",
+    "ok": true,
+    "detail": "{\"visible\":true,\"text\":\"笔记 21 条反链正文 2 [[主验收笔记]] #测试打开笔\"}"
+  },
+  {
+    "name": "P2-3 面板鼠标拖拽宽度",
+    "ok": true,
+    "detail": "width=309 pref=309"
+  },
+  {
+    "name": "P2-8/主题/宽度 刷新后保持",
+    "ok": true,
+    "detail": "{\"accent\":\"violet\",\"theme\":\"dark\",\"cssAccent\":\"#b4a1ff\",\"width\":309}"
+  },
+  {
+    "name": "P2-4 紧凑密度一屏显示更多行",
+    "ok": false,
+    "detail": "visible 82->82 (0.0%), scrollHeight 2494->2248"
+  },
+  {
+    "name": "风险: 开合面板是否重置画布视口",
+    "ok": false,
+    "detail": "fit=translate(-6px, 166.8px) scale(0.96) pan=translate(-156px, 46.8px) scale(0.96) afterInspector=translate(22px, 242.4px) scale(0.68) saved={\"scale\":0.68,\"x\":21.999999999999943,\"y\":242.39999999999998}"
+  },
+  {
+    "name": "懒加载: 慢网切换显示加载态并最终成功",
+    "ok": true,
+    "detail": "loadingShown=true loaded=true ms=458"
+  },
+  {
+    "name": "P2-6 深色主题打印转为黑字白底",
+    "ok": true,
+    "detail": "{\"text\":\"rgb(17, 17, 17)\",\"bg\":\"rgb(255, 255, 255)\",\"sidebar\":\"none\"}"
+  },
+  {
+    "name": "P2-6 画布打印隐藏工具",
+    "ok": true,
+    "detail": "{\"toolbar\":\"none\",\"zoom\":\"none\",\"mini\":\"missing\",\"world\":\"block\"}"
+  },
+  {
+    "name": "P1-7 768px notes 无横向滚动",
+    "ok": true,
+    "detail": "{\"scroll\":768,\"client\":768,\"rail\":{\"x\":0,\"y\":0,\"width\":52,\"height\":800,\"top\":0,\"right\":52,\"bottom\":800,\"left\":0}}"
+  },
+  {
+    "name": "P1-7 768px canvas 无横向滚动",
+    "ok": true,
+    "detail": "{\"scroll\":768,\"client\":768,\"rail\":{\"x\":0,\"y\":0,\"width\":52,\"height\":800,\"top\":0,\"right\":52,\"bottom\":800,\"left\":0}}"
+  },
+  {
+    "name": "P1-7 768px mindmap 无横向滚动",
+    "ok": true,
+    "detail": "{\"scroll\":768,\"client\":768,\"rail\":{\"x\":0,\"y\":0,\"width\":52,\"height\":800,\"top\":0,\"right\":52,\"bottom\":800,\"left\":0}}"
+  },
+  {
+    "name": "P1-7 768px 检查器遮罩遮挡视图切换",
+    "ok": false,
+    "detail": "点击「关系图谱」命中的是 inspector-scrim"
+  },
+  {
+    "name": "P1-7 768px graph 无横向滚动",
+    "ok": true,
+    "detail": "{\"scroll\":768,\"client\":768,\"rail\":{\"x\":0,\"y\":0,\"width\":52,\"height\":800,\"top\":0,\"right\":52,\"bottom\":800,\"left\":0}}"
+  },
+  {
+    "name": "P1-7 600px notes 无横向滚动",
+    "ok": true,
+    "detail": "{\"scroll\":600,\"client\":600,\"rail\":{\"x\":0,\"y\":744,\"width\":600,\"height\":56,\"top\":744,\"right\":600,\"bottom\":800,\"left\":0}}"
+  },
+  {
+    "name": "P1-7 600px canvas 无横向滚动",
+    "ok": true,
+    "detail": "{\"scroll\":600,\"client\":600,\"rail\":{\"x\":0,\"y\":744,\"width\":600,\"height\":56,\"top\":744,\"right\":600,\"bottom\":800,\"left\":0}}"
+  },
+  {
+    "name": "P1-7 600px mindmap 无横向滚动",
+    "ok": true,
+    "detail": "{\"scroll\":600,\"client\":600,\"rail\":{\"x\":0,\"y\":744,\"width\":600,\"height\":56,\"top\":744,\"right\":600,\"bottom\":800,\"left\":0}}"
+  },
+  {
+    "name": "P1-7 600px graph 无横向滚动",
+    "ok": true,
+    "detail": "{\"scroll\":600,\"client\":600,\"rail\":{\"x\":0,\"y\":744,\"width\":600,\"height\":56,\"top\":744,\"right\":600,\"bottom\":800,\"left\":0}}"
+  },
+  {
+    "name": "P1-6 导图删除撤销回归",
+    "ok": true,
+    "detail": "before=3 del=2 restored=3 toast=已删除 1 个主题撤销"
+  },
+  {
+    "name": "控制台错误(t4)",
+    "ok": true,
+    "detail": "see per-suite"
+  }
+]

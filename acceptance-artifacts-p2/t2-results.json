@@ -1,0 +1,126 @@
+{
+  "results": [
+    {
+      "name": "P2-1 小地图出现（>30 节点）",
+      "ok": true,
+      "detail": "mini=1"
+    },
+    {
+      "name": "P2-1 点击小地图跳转视口",
+      "ok": true,
+      "detail": "translate(48.9305px, 164.182px) scale(0.513369) -> translate(-331.28px, -74.5552px) scale(0.513369)"
+    },
+    {
+      "name": "P2-1 未选中时缩放到选中禁用",
+      "ok": true,
+      "detail": "disabled=true, scale 0.5133689839572193->1.8, center offset=0,0"
+    },
+    {
+      "name": "P2-1 缩放到选中居中",
+      "ok": true,
+      "detail": "offset=0,0"
+    },
+    {
+      "name": "P2-3 画布视口持久化",
+      "ok": true,
+      "detail": "translate(-1473px, -168px) scale(1.8) -> translate(-1473px, -168px) scale(1.8)"
+    },
+    {
+      "name": "D-09 窗口缩小后画布重新适配",
+      "ok": true,
+      "detail": "{\"total\":40,\"outside\":0}"
+    },
+    {
+      "name": "P0-6 滚轮平移不缩放",
+      "ok": true,
+      "detail": "0.6459893048128342 -> 0.6459893048128342"
+    },
+    {
+      "name": "P0-6 Ctrl+滚轮缩放",
+      "ok": true,
+      "detail": "scale 0.6459893048128342 -> 1.0952993102882345"
+    },
+    {
+      "name": "P0-6 双击空白即编辑",
+      "ok": true,
+      "detail": "{\"textarea\":1,\"focused\":\"TEXTAREA\",\"nodes\":41}"
+    },
+    {
+      "name": "P0-6 50% 缩放下锚点屏幕尺寸",
+      "ok": true,
+      "detail": "anchor=11px"
+    },
+    {
+      "name": "P0-6 空白右键菜单 ≥4 项",
+      "ok": true,
+      "detail": "items=5"
+    },
+    {
+      "name": "D-04 画布节点删除有撤销 Toast",
+      "ok": true,
+      "detail": "{\"nodes\":40,\"toast\":\"已删除 1 个节点与 1 条连线撤销\",\"hasUndo\":true}"
+    },
+    {
+      "name": "D-04 撤销恢复画布节点",
+      "ok": true,
+      "detail": "nodes=41/41"
+    },
+    {
+      "name": "P2-2 画布模板三种 + 应用",
+      "ok": true,
+      "detail": "cards=3, {\"nodes\":6,\"toast\":\"已插入模板：便签墙\"}"
+    },
+    {
+      "name": "P2-9 reduced-motion 下交互仍可用",
+      "ok": true,
+      "detail": "transition=1e-06s, animation=1e-06s, inspector=1, selected=1"
+    },
+    {
+      "name": "P1-6 导图渲染且无重叠",
+      "ok": true,
+      "detail": "nodes=4 overlaps=0"
+    },
+    {
+      "name": "控制台错误",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "D-15 首屏仅加载主包+笔记相关",
+      "ok": true,
+      "detail": "initial=[{\"file\":\"index-CFGF8Zey.js\",\"ms\":44},{\"file\":\"MarkdownPreview-TbnYidTU.js\",\"ms\":111}]"
+    },
+    {
+      "name": "D-15 空闲预取余下视图",
+      "ok": true,
+      "detail": "prefetched=[{\"file\":\"MindMapModule-Dt2CfVzx.js\",\"ms\":1018},{\"file\":\"GraphView-BBoYyTj1.js\",\"ms\":1019},{\"file\":\"CanvasModule-D3Jm--Yq.js\",\"ms\":1019}]"
+    },
+    {
+      "name": "首屏性能",
+      "ok": true,
+      "detail": "{\"dcl\":44,\"load\":45,\"paint\":[{\"name\":\"first-paint\",\"start\":120},{\"name\":\"first-contentful-paint\",\"start\":120}]}"
+    }
+  ],
+  "chunks": [
+    {
+      "file": "index-CFGF8Zey.js",
+      "ms": 44
+    },
+    {
+      "file": "MarkdownPreview-TbnYidTU.js",
+      "ms": 111
+    },
+    {
+      "file": "MindMapModule-Dt2CfVzx.js",
+      "ms": 1018
+    },
+    {
+      "file": "GraphView-BBoYyTj1.js",
+      "ms": 1019
+    },
+    {
+      "file": "CanvasModule-D3Jm--Yq.js",
+      "ms": 1019
+    }
+  ]
+}

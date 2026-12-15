@@ -1,0 +1,167 @@
+[
+  {
+    "name": "P2-7 图谱存在按文件夹着色开关",
+    "ok": true,
+    "detail": "toggle=1"
+  },
+  {
+    "name": "P2-7 节点按文件夹分色 + 图例",
+    "ok": true,
+    "detail": "{\"groups\":{\"group-2\":2,\"group-3\":2,\"group-0\":1,\"group-4\":1},\"legend\":[\"项目 Alpha2\",\"项目 Beta2\",\"项目 Alpha / 子目录1\",\"未分类1\"]}"
+  },
+  {
+    "name": "D-01 图谱单击打开笔记",
+    "ok": true,
+    "detail": "{\"view\":\"知识库\",\"title\":\"Alpha 计划\"}"
+  },
+  {
+    "name": "P2-7 双击图谱节点居中且不离开",
+    "ok": true,
+    "detail": "before=translate(0 0) scale(1) after={\"view\":\"关系图谱\",\"transform\":\"translate(-794 -502) scale(1.4)\",\"summary\":\"Alpha 需求1 条连接 · 1 条反\"}"
+  },
+  {
+    "name": "P0-7 图谱键盘 Enter 打开笔记",
+    "ok": true,
+    "detail": "view=知识库"
+  },
+  {
+    "name": "canvas·浅色 axe",
+    "ok": true,
+    "detail": "contrast=0, other=none"
+  },
+  {
+    "name": "canvas·深色 axe",
+    "ok": true,
+    "detail": "contrast=0, other=none"
+  },
+  {
+    "name": "mindmap·浅色 axe",
+    "ok": "partial",
+    "detail": "contrast=0, other=label-content-name-mismatch(1) :: [[\".zoom-value\"]]"
+  },
+  {
+    "name": "mindmap·深色 axe",
+    "ok": "partial",
+    "detail": "contrast=0, other=label-content-name-mismatch(1) :: [[\".zoom-value\"]]"
+  },
+  {
+    "name": "graph·浅色 axe",
+    "ok": true,
+    "detail": "contrast=0, other=none"
+  },
+  {
+    "name": "graph·深色 axe",
+    "ok": true,
+    "detail": "contrast=0, other=none"
+  },
+  {
+    "name": "notes·浅色 axe",
+    "ok": true,
+    "detail": "contrast=0, other=none"
+  },
+  {
+    "name": "notes·深色 axe",
+    "ok": true,
+    "detail": "contrast=0, other=none"
+  },
+  {
+    "name": "控制台错误(graph suite)",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "P0-4 笔记删除解绑画布 noteId + 撤销 Toast",
+    "ok": true,
+    "detail": "{\"notes\":5,\"nodeNoteId\":null,\"toast\":\"已删除「Alpha 计划」撤销\"}"
+  },
+  {
+    "name": "P0-4 撤销同时恢复笔记与画布关联",
+    "ok": true,
+    "detail": "{\"notes\":6,\"nodeNoteId\":\"n1\"}"
+  },
+  {
+    "name": "P0-5 知识库空状态入口 ≥3",
+    "ok": true,
+    "detail": "{\"buttons\":[\"新建笔记\",\"新建笔记\",\"导入 Markdown\",\"新建画布\"],\"body\":\"写下第一篇笔记笔记保存在本地浏览器，支持 Markdown、[[双链]]、#标签，并可以直接嵌入画布。新建笔记导入 Markdown新建画布数据只保存在本机 ·\"}"
+  },
+  {
+    "name": "P0-5 画布空状态入口",
+    "ok": true,
+    "detail": "[\"新建画布\"]"
+  },
+  {
+    "name": "P2-3 笔记滚动位置记忆（切换/刷新）",
+    "ok": true,
+    "detail": "set=900 back=900 reload=900"
+  },
+  {
+    "name": "P2-3 面板宽度拖拽/键盘调整并持久化",
+    "ok": true,
+    "detail": "w 248->296 reload=296 pref=296"
+  },
+  {
+    "name": "P2-6 打印隐藏外壳且正文可打印",
+    "ok": true,
+    "detail": "{\"rail\":\"none\",\"sidebar\":\"none\",\"topbar\":\"none\",\"inspector\":\"missing\",\"toolbar\":\"missing\",\"markdown\":\"block\",\"text\":\"Alpha 正文 Alpha 需求 #alpha\",\"docHeight\":900,\"bg\":\"rgb(255, 255, 255)\"}"
+  },
+  {
+    "name": "P2-10 JSON 完整快照覆盖导入",
+    "ok": true,
+    "detail": "dialog=true data={\"notes\":[\"仅来自导入\"],\"canvases\":0,\"toast\":\"已恢复知识库：1 篇笔记、0 个画布、0 张思维导图\"}"
+  },
+  {
+    "name": "P2-10 冲突策略「保留两者」",
+    "ok": true,
+    "detail": "conflicts=\"2 篇笔记与现有标题重名：Alpha 计划、Beta 笔记\n\" {\"total\":9,\"alpha\":[{\"title\":\"Alpha 计划\",\"content\":\"Alpha 正文 [[Alpha 需求]\"},{\"title\":\"Alpha 计划\",\"content\":\"来自导入的 Alpha 正文\\n\\n#imp\"}],\"folders\":[\"项目 Alpha\",\"项目 Beta\",\"子目录\",\"项目 Alpha\"],\"toast\":\"已导入 3 篇\"}"
+  },
+  {
+    "name": "P2-10 冲突策略「跳过同名」",
+    "ok": true,
+    "detail": "conflicts=\"2 篇笔记与现有标题重名：Alpha 计划、Beta 笔记\n\" {\"total\":7,\"alpha\":[{\"title\":\"Alpha 计划\",\"content\":\"Alpha 正文 [[Alpha 需求]\"}],\"folders\":[\"项目 Alpha\",\"项目 Beta\",\"子目录\",\"项目 Alpha\"],\"toast\":\"已导入 1 篇，跳过 2 篇\"}"
+  },
+  {
+    "name": "P2-10 冲突策略「覆盖同名」",
+    "ok": true,
+    "detail": "conflicts=\"2 篇笔记与现有标题重名：Alpha 计划、Beta 笔记\n\" {\"total\":7,\"alpha\":[{\"title\":\"Alpha 计划\",\"content\":\"来自导入的 Alpha 正文\\n\\n#imp\"}],\"folders\":[\"项目 Alpha\",\"项目 Beta\",\"子目录\",\"项目 Alpha\"],\"toast\":\"已导入 1 篇，更新 2 篇\"}"
+  },
+  {
+    "name": "P2-10 ZIP 完整快照导入",
+    "ok": true,
+    "detail": "modeReplace=true notes=[\"ZIP 导入笔记\"]"
+  },
+  {
+    "name": "数据: flatsical:v1 结构与 main 一致",
+    "ok": true,
+    "detail": "{\"top\":[\"data\",\"activeNoteId\",\"activeCanvasId\",\"activeMindMapId\",\"view\"],\"data\":[\"version\",\"folders\",\"notes\",\"canvases\",\"mindmaps\"],\"mindmaps\":1}"
+  },
+  {
+    "name": "导出 JSON 结构不变",
+    "ok": true,
+    "detail": "keys=version,folders,notes,canvases,mindmaps"
+  },
+  {
+    "name": "导出 ZIP 目录/frontmatter 不变",
+    "ok": true,
+    "detail": "files=16 notes=6 canvases=1 mindmaps=1 frontmatter=true"
+  },
+  {
+    "name": "旧快照缺 mindmaps 可加载并补齐",
+    "ok": false,
+    "detail": "{\"title\":\"旧笔记\"}"
+  },
+  {
+    "name": "D-14 非法快照备份 + 提示",
+    "ok": true,
+    "detail": "{\"alert\":\"本地快照无法读取，已保留原始内容并载入示例数据。导出原始快照\",\"backup\":\"{ broken json\",\"primary\":\"{ broken json\"}"
+  },
+  {
+    "name": "D-14 可导出原始快照",
+    "ok": true,
+    "detail": "content={ broken json"
+  },
+  {
+    "name": "prefs 损坏时回退默认且不崩溃",
+    "ok": false,
+    "detail": "{\"theme\":\"light\",\"accent\":\"blue\",\"density\":\"comfortable\",\"sidebar\":248}"
+  }
+]

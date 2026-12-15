@@ -1,0 +1,47 @@
+[
+  {
+    "name": "菜单 Esc 关闭",
+    "ok": true,
+    "detail": "open=1 afterEsc=0"
+  },
+  {
+    "name": "快捷键面板内按 ? 行为",
+    "ok": true,
+    "detail": "open=1 afterQuestion=0（1=保持打开，0=关闭）"
+  },
+  {
+    "name": "P2-4 紧凑模式可见行数",
+    "ok": true,
+    "detail": "visible 13->15 (+15.4%)"
+  },
+  {
+    "name": "P0-7 笔记标题/正文焦点可见",
+    "ok": true,
+    "detail": "title={\"outline\":\"solid\",\"width\":\"2px\",\"shadow\":\"none\",\"color\":\"rgba(53, 87, 204, 0.38)\"} textarea={\"outline\":\"solid\",\"width\":\"2px\",\"shadow\":\"none\"}"
+  },
+  {
+    "name": "P0-4 Toast 读屏属性",
+    "ok": true,
+    "detail": "{\"role\":\"status\",\"live\":\"polite\",\"text\":\"已删除「列表笔记 2」撤销\"}"
+  },
+  {
+    "name": "P1-7 900px mindmap 检查器遮罩与 Rail 层级",
+    "ok": false,
+    "detail": "{\"hit\":\"inspector-scrim\",\"railZ\":\"20\",\"scrimZ\":\"29\",\"scrimDisplay\":\"block\",\"sidebar\":false}"
+  },
+  {
+    "name": "P1-7 768px mindmap 检查器遮罩与 Rail 层级",
+    "ok": false,
+    "detail": "{\"hit\":\"inspector-scrim\",\"railZ\":\"20\",\"scrimZ\":\"29\",\"scrimDisplay\":\"block\",\"sidebar\":false}"
+  },
+  {
+    "name": "P1-7 600px mindmap 检查器遮罩与 Rail 层级",
+    "ok": false,
+    "detail": "{\"hit\":\"inspector-scrim\",\"railZ\":\"20\",\"scrimZ\":\"29\",\"scrimDisplay\":\"block\",\"sidebar\":false}"
+  },
+  {
+    "name": "风险: MD 导入同名文件夹是否合并",
+    "ok": false,
+    "detail": "folders=[{\"id\":\"f1\",\"name\":\"文件夹甲\",\"parentId\":null},{\"id\":\"folder_import_d502i0\",\"name\":\"文件夹甲\",\"parentId\":null}]"
+  }
+]
