@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildNoteGraph, extractSubgraph, layoutGraph } from './graph'
-import type { Note } from '../types'
+import { buildFolderGroups, buildNoteGraph, extractSubgraph, folderColorIndex, layoutGraph } from './graph'
+import type { Folder, Note } from '../types'
 
 const notes: Note[] = [
   { id: 'a', title: 'A', content: '[[B]] [[C]]', folderId: null, createdAt: 1, updatedAt: 1 },
@@ -67,5 +67,36 @@ describe('图谱子图提取', () => {
     const sub = extractSubgraph(graph, { scope: 'current', activeNoteId: 'missing', hops: 1 })
     expect(sub.nodes).toHaveLength(0)
     expect(sub.links).toHaveLength(0)
+  })
+})
+
+describe('图谱按文件夹分组', () => {
+  const folders: Folder[] = [
+    { id: 'f1', name: '项目', parentId: null },
+    { id: 'f2', name: '设计', parentId: 'f1' },
+  ]
+  const grouped: Note[] = [
+    { id: 'n1', title: '甲', content: '', folderId: 'f1', createdAt: 1, updatedAt: 1 },
+    { id: 'n2', title: '乙', content: '', folderId: 'f1', createdAt: 1, updatedAt: 1 },
+    { id: 'n3', title: '丙', content: '', folderId: 'f2', createdAt: 1, updatedAt: 1 },
+    { id: 'n4', title: '丁', content: '', folderId: null, createdAt: 1, updatedAt: 1 },
+  ]
+
+  it('未分类固定为 0，文件夹稳定映射到 1–5', () => {
+    expect(folderColorIndex(null)).toBe(0)
+    expect(folderColorIndex('f1')).toBe(folderColorIndex('f1'))
+    expect(folderColorIndex('f1')).toBeGreaterThanOrEqual(1)
+    expect(folderColorIndex('f1')).toBeLessThanOrEqual(5)
+  })
+
+  it('按文件夹聚合并使用完整路径命名，未分类排最后', () => {
+    const groups = buildFolderGroups(grouped, folders)
+    expect(groups).toHaveLength(3)
+    expect(groups[0].name).toBe('项目')
+    expect(groups[0].noteIds).toEqual(['n1', 'n2'])
+    expect(groups[1].name).toBe('项目 / 设计')
+    expect(groups[2].name).toBe('未分类')
+    expect(groups[2].id).toBeNull()
+    expect(groups[2].noteIds).toEqual(['n4'])
   })
 })

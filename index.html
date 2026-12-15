@@ -21,6 +21,11 @@
           }
           document.documentElement.dataset.theme = theme
           document.documentElement.style.colorScheme = theme
+          document.documentElement.dataset.density =
+            pref.density === 'compact' ? 'compact' : 'comfortable'
+          var accents = ['blue', 'violet', 'green', 'amber', 'rose', 'slate']
+          document.documentElement.dataset.accent =
+            accents.indexOf(pref.accent) >= 0 ? pref.accent : 'blue'
         } catch (error) {
           document.documentElement.dataset.theme = 'light'
         }

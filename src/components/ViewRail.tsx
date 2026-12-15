@@ -1,9 +1,6 @@
-import { useState } from 'react'
 import { useStore } from '../store/useStore'
 import type { ViewMode } from '../types'
 import { Icon, type IconName } from './Icon'
-import { HelpSheet } from './HelpSheet'
-import { GLOBAL_SHORTCUTS } from '../lib/shortcuts'
 import { resolveTheme } from '../lib/prefs'
 
 const VIEWS: { view: ViewMode; label: string; icon: IconName }[] = [
@@ -18,7 +15,7 @@ export function ViewRail() {
   const setView = useStore((state) => state.setView)
   const theme = useStore((state) => state.theme)
   const setTheme = useStore((state) => state.setTheme)
-  const [helpOpen, setHelpOpen] = useState(false)
+  const openShortcuts = useStore((state) => state.openShortcuts)
   const resolved = resolveTheme(theme)
 
   return (
@@ -52,24 +49,15 @@ export function ViewRail() {
         >
           <Icon name={resolved === 'dark' ? 'sun' : 'moon'} size={18} />
         </button>
-        <div className="rail-help">
-          <button
-            type="button"
-            className={`rail-btn${helpOpen ? ' is-active' : ''}`}
-            aria-label="快捷键帮助"
-            aria-pressed={helpOpen}
-            title="快捷键帮助 (?)"
-            onClick={() => setHelpOpen((value) => !value)}
-          >
-            <Icon name="help" size={18} />
-          </button>
-          {helpOpen && (
-            <>
-              <div className="menu-backdrop" onClick={() => setHelpOpen(false)} />
-              <HelpSheet title="快捷键" rows={GLOBAL_SHORTCUTS} className="rail-help-sheet" />
-            </>
-          )}
-        </div>
+        <button
+          type="button"
+          className="rail-btn"
+          aria-label="快捷键帮助"
+          title="快捷键帮助 (?)"
+          onClick={openShortcuts}
+        >
+          <Icon name="help" size={18} />
+        </button>
       </div>
     </nav>
   )

@@ -5,29 +5,9 @@ import { canvasToMarkdown } from './canvasMarkdown'
 import { extractTags } from './markdown'
 import { mindMapToMarkdown } from './mindmap'
 import { uid } from './id'
+import { folderPath, sanitizeFileName } from './paths'
 
-export function sanitizeFileName(name: string, fallback = '未命名'): string {
-  const cleaned = name
-    .replace(/[\\/:*?"<>|]+/g, '-')
-    .replace(/\s+/g, ' ')
-    .replace(/-+/g, '-')
-    .trim()
-    .replace(/^[.\-]+|[.\-]+$/g, '')
-  return cleaned.slice(0, 80) || fallback
-}
-
-export function folderPath(folders: Folder[], folderId: string | null): string[] {
-  const segments: string[] = []
-  const seen = new Set<string>()
-  let current = folders.find((folder) => folder.id === folderId)
-  while (current && !seen.has(current.id)) {
-    seen.add(current.id)
-    segments.unshift(sanitizeFileName(current.name, '文件夹'))
-    const parentId = current.parentId
-    current = parentId ? folders.find((folder) => folder.id === parentId) : undefined
-  }
-  return segments
-}
+export { folderPath, sanitizeFileName } from './paths'
 
 export function noteToMarkdown(note: Note, folders: Folder[]): string {
   const path = folderPath(folders, note.folderId)

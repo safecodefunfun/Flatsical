@@ -15,10 +15,10 @@ import type { AnchorSide, CanvasDoc, CanvasEdge, CanvasNode, NodeShape } from '.
 import { uid } from '../../lib/id'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItemSpec } from '../../components/Menu'
-import { HelpSheet } from '../../components/HelpSheet'
-import { CANVAS_SHORTCUTS } from '../../lib/shortcuts'
+import { getCanvasViewport, rememberCanvasViewport } from '../../lib/prefs'
 import { CanvasContextMenu, type CanvasMenuTarget } from './CanvasContextMenu'
 import { GuideLayer } from './GuideLayer'
+import { MiniMap } from './MiniMap'
 import { SelectionToolbar } from './SelectionToolbar'
 
 interface Transform {
@@ -116,6 +116,7 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
   const redo = useStore((state) => state.redo)
   const setActiveNote = useStore((state) => state.setActiveNote)
   const setView = useStore((state) => state.setView)
+  const openShortcuts = useStore((state) => state.openShortcuts)
 
   const viewportRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
@@ -126,13 +127,14 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
   const zoomAnchorRef = useRef<HTMLButtonElement | null>(null)
   const editingRef = useRef<string | null>(null)
 
-  const [transform, setTransform] = useState<Transform>({ x: 160, y: 120, scale: 1 })
+  const [transform, setTransform] = useState<Transform>(
+    () => getCanvasViewport(canvas.id) ?? { x: 160, y: 120, scale: 1 },
+  )
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null)
   const [connectPreview, setConnectPreview] = useState<ConnectPreview | null>(null)
   const [spaceDown, setSpaceDown] = useState(false)
   const [menu, setMenu] = useState<CanvasMenuTarget | null>(null)
   const [zoomMenu, setZoomMenu] = useState(false)
-  const [helpOpen, setHelpOpen] = useState(false)
   const [guides, setGuides] = useState<GuideLine[]>([])
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null)
   const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null)
@@ -182,16 +184,27 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     })
   }, [canvas.nodes])
 
-  // 切换画布时重置编辑态并自动适配视图。
+  // 切换画布时重置编辑态；优先恢复上次视口，没有记录再自动适配。
   useEffect(() => {
     setEditingNodeId(null)
     setConnectPreview(null)
     setMenu(null)
     setGuides([])
+    const saved = getCanvasViewport(canvas.id)
+    if (saved) {
+      setTransform(saved)
+      return
+    }
     const frame = requestAnimationFrame(() => fitView())
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvas.id])
+
+  // 视口记忆：平移/缩放停下来后写回 UI 偏好，重启回到上次位置。
+  useEffect(() => {
+    const timer = setTimeout(() => rememberCanvasViewport(canvas.id, transform), 600)
+    return () => clearTimeout(timer)
+  }, [canvas.id, transform])
 
   // 视口尺寸变化（窗口缩放、侧栏/检查器开合）后重新适配，避免节点被裁切。
   const fitViewRef = useRef(fitView)
@@ -316,6 +329,37 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     const rect = viewportRef.current?.getBoundingClientRect()
     if (!rect) return { x: 0, y: 0 }
     return screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2)
+  }
+
+  /** 缩放到选中节点：单选时靠近查看，多选时一屏装下整个选区。 */
+  const zoomToSelection = () => {
+    const rect = viewportRef.current?.getBoundingClientRect()
+    const bounds = nodesBounds(canvas.nodes.filter((node) => selectedSet.has(node.id)))
+    if (!rect || !bounds) return
+    const padding = 96
+    const width = Math.max(bounds.maxX - bounds.minX, 120)
+    const height = Math.max(bounds.maxY - bounds.minY, 80)
+    const scale = clamp(
+      Math.min((rect.width - padding * 2) / width, (rect.height - padding * 2) / height, 1.8),
+      MIN_ZOOM,
+      MAX_ZOOM,
+    )
+    setTransform({
+      scale,
+      x: rect.width / 2 - (bounds.minX + width / 2) * scale,
+      y: rect.height / 2 - (bounds.minY + height / 2) * scale,
+    })
+  }
+
+  /** 小地图跳转：把点击的世界坐标移到视口中心（保持当前缩放）。 */
+  const jumpToWorld = (world: Point) => {
+    const rect = viewportRef.current?.getBoundingClientRect()
+    if (!rect) return
+    setTransform((previous) => ({
+      ...previous,
+      x: rect.width / 2 - world.x * previous.scale,
+      y: rect.height / 2 - world.y * previous.scale,
+    }))
   }
 
   const beginNodeDrag = (event: React.PointerEvent, node: CanvasNode) => {
@@ -618,10 +662,6 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
   // 画布快捷键。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (helpOpen) {
-        if (event.key === 'Escape') setHelpOpen(false)
-        return
-      }
       const target = event.target as HTMLElement | null
       if (target && (target.closest('input, textarea, select') || target.isContentEditable)) {
         return
@@ -689,7 +729,6 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     clearSelection,
     deleteSelected,
     duplicateSelected,
-    helpOpen,
     redo,
     selectNodes,
     undo,
@@ -797,7 +836,14 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     icon: 'fit',
     onSelect: () => zoomAtCenter(value),
   }))
-  zoomItems.push({ label: '适配内容', icon: 'fit', separated: true, onSelect: fitView })
+  zoomItems.push({
+    label: '缩放到选中',
+    icon: 'fit',
+    disabled: selectedNodeIds.length === 0,
+    separated: true,
+    onSelect: zoomToSelection,
+  })
+  zoomItems.push({ label: '适配内容', icon: 'fit', onSelect: fitView })
 
   return (
     <div className="canvas-stage">
@@ -1097,6 +1143,15 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
         editing={Boolean(editingNodeId)}
       />
 
+      {canvas.nodes.length > 30 && (
+        <MiniMap
+          nodes={canvas.nodes}
+          transform={transform}
+          viewportRef={viewportRef}
+          onJump={jumpToWorld}
+        />
+      )}
+
       <div className="canvas-toolbar" role="toolbar" aria-label="画布工具">
         {NODE_SHAPES.map((item) => (
           <button
@@ -1192,6 +1247,16 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
         <button
           type="button"
           className="icon-btn"
+          aria-label="缩放到选中"
+          title="缩放到选中"
+          disabled={selectedNodeIds.length === 0}
+          onClick={zoomToSelection}
+        >
+          <Icon name="search" />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
           aria-label="适配内容"
           title="适配内容"
           onClick={fitView}
@@ -1205,18 +1270,11 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
           type="button"
           className="icon-btn"
           aria-label="画布快捷键"
-          aria-pressed={helpOpen}
-          title="画布快捷键"
-          onClick={() => setHelpOpen((value) => !value)}
+          title="画布快捷键 (?)"
+          onClick={openShortcuts}
         >
           <Icon name="help" />
         </button>
-        {helpOpen && (
-          <>
-            <div className="menu-backdrop" onClick={() => setHelpOpen(false)} />
-            <HelpSheet title="画布手势" rows={CANVAS_SHORTCUTS} className="canvas-help-sheet" />
-          </>
-        )}
       </div>
 
       {menu && (

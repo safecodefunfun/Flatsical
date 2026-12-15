@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../../store/useStore'
 import { layoutMindMap } from '../../lib/mindmap'
 import { Icon } from '../../components/Icon'
-import { HelpSheet } from '../../components/HelpSheet'
 import { Menu, type MenuItemSpec } from '../../components/Menu'
-import { MINDMAP_SHORTCUTS } from '../../lib/shortcuts'
 import type { MindMapDoc } from '../../types'
 
 interface Transform {
@@ -40,13 +38,13 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
   const history = useStore((state) => state.mindmapHistory[mindmap.id])
   const direction = useStore((state) => state.mindmapDirection)
   const setDirection = useStore((state) => state.setMindmapDirection)
+  const openShortcuts = useStore((state) => state.openShortcuts)
 
   const viewportRef = useRef<HTMLDivElement>(null)
   const panRef = useRef<PanState | null>(null)
   const directionAnchor = useRef<HTMLButtonElement | null>(null)
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, scale: 1 })
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null)
-  const [helpOpen, setHelpOpen] = useState(false)
   const [directionMenu, setDirectionMenu] = useState(false)
 
   const layout = useMemo(() => layoutMindMap(mindmap, { direction }), [mindmap, direction])
@@ -162,10 +160,6 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (helpOpen) {
-        if (event.key === 'Escape') setHelpOpen(false)
-        return
-      }
       const target = event.target as HTMLElement | null
       if (target && (target.closest('input, textarea, select') || target.isContentEditable)) {
         return
@@ -512,18 +506,11 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
           type="button"
           className="icon-btn"
           aria-label="导图快捷键"
-          aria-pressed={helpOpen}
-          title="导图快捷键"
-          onClick={() => setHelpOpen((value) => !value)}
+          title="导图快捷键 (?)"
+          onClick={openShortcuts}
         >
           <Icon name="help" />
         </button>
-        {helpOpen && (
-          <>
-            <div className="menu-backdrop" onClick={() => setHelpOpen(false)} />
-            <HelpSheet title="导图快捷键" rows={MINDMAP_SHORTCUTS} className="canvas-help-sheet" />
-          </>
-        )}
       </div>
 
       {layout.hiddenCount > 0 && (

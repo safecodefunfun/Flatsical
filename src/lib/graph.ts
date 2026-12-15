@@ -1,5 +1,6 @@
-import type { Note } from '../types'
+import type { Folder, Note } from '../types'
 import { extractNoteTargets, resolveNote } from './markdown'
+import { folderPath } from './paths'
 
 export interface GraphNode {
   id: string
@@ -57,9 +58,7 @@ export interface LayoutOptions {
   width?: number
   height?: number
   iterations?: number
-}
-
-export type GraphScope = 'all' | 'orphans' | 'current'
+}export type GraphScope = 'all' | 'orphans' | 'current'
 
 export interface SubgraphOptions {
   scope?: GraphScope
@@ -193,4 +192,47 @@ export function layoutGraph(
   }
 
   return positions
+}
+
+/** 图谱文件夹分组：0 表示未分类，1–5 为可区分的色板索引。 */
+export interface FolderGroup {
+  id: string | null
+  name: string
+  colorIndex: number
+  noteIds: string[]
+}
+
+export const GRAPH_GROUP_COUNT = 5
+
+export function folderColorIndex(folderId: string | null): number {
+  if (!folderId) return 0
+  let hash = 0
+  for (let index = 0; index < folderId.length; index += 1) {
+    hash = (hash * 31 + folderId.charCodeAt(index)) | 0
+  }
+  return (Math.abs(hash) % GRAPH_GROUP_COUNT) + 1
+}
+
+/** 按文件夹把笔记分组，用于图谱着色与图例；按笔记数降序，未分类排最后。 */
+export function buildFolderGroups(notes: Note[], folders: Folder[]): FolderGroup[] {
+  const groups = new Map<string | null, FolderGroup>()
+  for (const note of notes) {
+    const key = note.folderId
+    let group = groups.get(key)
+    if (!group) {
+      group = {
+        id: key,
+        name: key ? folderPath(folders, key).join(' / ') || '未命名文件夹' : '未分类',
+        colorIndex: folderColorIndex(key),
+        noteIds: [],
+      }
+      groups.set(key, group)
+    }
+    group.noteIds.push(note.id)
+  }
+  return [...groups.values()].sort((a, b) => {
+    if (a.id === null) return 1
+    if (b.id === null) return -1
+    return b.noteIds.length - a.noteIds.length
+  })
 }

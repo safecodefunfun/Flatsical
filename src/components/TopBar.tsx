@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
-import { buildVaultZip, canvasMarkdownFor, folderPath, sanitizeFileName } from '../lib/vault'
+import { canvasToMarkdown } from '../lib/canvasMarkdown'
+import { folderPath, sanitizeFileName } from '../lib/paths'
 import { mindMapToMarkdown } from '../lib/mindmap'
 import { downloadBlob, downloadText } from '../lib/download'
+import { ACCENT_PRESETS, DENSITY_OPTIONS } from '../lib/prefs'
 import { Icon } from './Icon'
 import { Menu, type MenuItemSpec } from './Menu'
 import { ImportButton } from './ImportButton'
@@ -34,6 +36,10 @@ export function AppHeader() {
   const renameCanvas = useStore((state) => state.renameCanvas)
   const renameMindMap = useStore((state) => state.renameMindMap)
   const notify = useStore((state) => state.notify)
+  const density = useStore((state) => state.density)
+  const accent = useStore((state) => state.accent)
+  const setDensity = useStore((state) => state.setDensity)
+  const setAccent = useStore((state) => state.setAccent)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchor = useRef<HTMLButtonElement | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -46,6 +52,8 @@ export function AppHeader() {
 
   const exportZip = async () => {
     try {
+      // JSZip 体积较大，导出时再加载，避免进入首屏包。
+      const { buildVaultZip } = await import('../lib/vault')
       const blob = await buildVaultZip(data)
       downloadBlob(blob, `flatsical-vault-${today()}.zip`)
       notify('已导出知识库 ZIP（Markdown + JSON）', { tone: 'success' })
@@ -65,10 +73,8 @@ export function AppHeader() {
 
   const exportCanvas = () => {
     if (!canvas) return
-    downloadText(
-      canvasMarkdownFor(data, canvas),
-      `${sanitizeFileName(canvas.title, '画布')}.md`,
-    )
+    const noteTitles = Object.fromEntries(data.notes.map((item) => [item.id, item.title]))
+    downloadText(canvasToMarkdown(canvas, noteTitles), `${sanitizeFileName(canvas.title, '画布')}.md`)
     notify('已导出当前画布 Markdown', { tone: 'success' })
   }
 
@@ -209,6 +215,43 @@ export function AppHeader() {
                 />
               }
               items={items}
+              extra={
+                <div className="pref-panel">
+                  <div className="pref-row">
+                    <span className="pref-label">强调色</span>
+                    <div className="accent-swatches" role="group" aria-label="强调色">
+                      {ACCENT_PRESETS.map((preset) => (
+                        <button
+                          key={preset.key}
+                          type="button"
+                          className={`accent-swatch${accent === preset.key ? ' is-active' : ''}`}
+                          data-accent-key={preset.key}
+                          aria-label={preset.label}
+                          aria-pressed={accent === preset.key}
+                          title={preset.label}
+                          onClick={() => setAccent(preset.key)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="pref-row">
+                    <span className="pref-label">密度</span>
+                    <div className="segmented" role="group" aria-label="界面密度">
+                      {DENSITY_OPTIONS.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          className={density === item.key ? 'is-active' : ''}
+                          aria-pressed={density === item.key}
+                          onClick={() => setDensity(item.key)}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              }
             />
           )}
         </div>

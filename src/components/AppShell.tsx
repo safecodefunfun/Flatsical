@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useStore } from '../store/useStore'
 import { savePersistedState } from '../store/storage'
-import { applyTheme } from '../lib/prefs'
+import { applyTheme, INSPECTOR_WIDTH, savePrefs, SIDEBAR_WIDTH } from '../lib/prefs'
 import { ViewRail } from './ViewRail'
 import { AppHeader } from './TopBar'
 import { CanvasSidebar, NotesSidebar } from './Sidebar'
@@ -9,15 +9,30 @@ import { MindMapSidebar } from './MindMapSidebar'
 import { Toast } from './Toast'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CommandPalette } from './CommandPalette'
+import { ShortcutSheet } from './ShortcutSheet'
 import { Icon } from './Icon'
 import { downloadText } from '../lib/download'
 import { NotesModule } from '../modules/notes/NotesModule'
-import { CanvasModule } from '../modules/canvas/CanvasModule'
-import { MindMapModule } from '../modules/mindmap/MindMapModule'
-import { GraphView } from '../modules/graph/GraphView'
 import type { ViewMode } from '../types'
 
+// 非默认视图按需加载：首屏只下载知识库，其余视图空闲时预取，切换时仍即时。
+const loadCanvas = () => import('../modules/canvas/CanvasModule')
+const loadMindMap = () => import('../modules/mindmap/MindMapModule')
+const loadGraph = () => import('../modules/graph/GraphView')
+const CanvasModule = lazy(() => loadCanvas().then((module) => ({ default: module.CanvasModule })))
+const MindMapModule = lazy(() => loadMindMap().then((module) => ({ default: module.MindMapModule })))
+const GraphView = lazy(() => loadGraph().then((module) => ({ default: module.GraphView })))
+
 const VIEW_KEYS: Record<string, ViewMode> = { '1': 'notes', '2': 'canvas', '3': 'mindmap', '4': 'graph' }
+
+function ViewLoading() {
+  return (
+    <div className="view-loading" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      正在载入视图…
+    </div>
+  )
+}
 
 export function AppShell() {
   const view = useStore((state) => state.view)
@@ -33,6 +48,11 @@ export function AppShell() {
   const setSidebarOpen = useStore((state) => state.setSidebarOpen)
   const loadIssue = useStore((state) => state.loadIssue)
   const dismissLoadIssue = useStore((state) => state.dismissLoadIssue)
+  const sidebarWidth = useStore((state) => state.sidebarWidth)
+  const inspectorWidth = useStore((state) => state.inspectorWidth)
+  const setPanelWidth = useStore((state) => state.setPanelWidth)
+  const [resizing, setResizing] = useState<'sidebar' | 'inspector' | null>(null)
+  const resizingRef = useRef<'sidebar' | 'inspector' | null>(null)
 
   const exportRawSnapshot = () => {
     if (!loadIssue) return
@@ -47,6 +67,16 @@ export function AppShell() {
   useEffect(() => {
     applyTheme(theme)
   }, [theme])
+
+  // 非默认视图空闲预取，避免首次切换时出现空白等待。
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadCanvas()
+      void loadMindMap()
+      void loadGraph()
+    }, 900)
+    return () => clearTimeout(timer)
+  }, [])
 
   // 窄屏（<1024）首次进入时把侧栏收进抽屉，避免遮罩盖住内容。
   useEffect(() => {
@@ -77,6 +107,17 @@ export function AppShell() {
         else toggleSidebar()
         return
       }
+      if (event.key === '?') {
+        const target = event.target as HTMLElement | null
+        const typing =
+          target &&
+          (target.closest('input, textarea, select') || target.isContentEditable)
+        if (!typing) {
+          event.preventDefault()
+          useStore.getState().openShortcuts()
+        }
+        return
+      }
       if (event.key === 'Escape' && window.innerWidth < 1024) {
         if (useStore.getState().sidebarOpen) setSidebarOpen(false)
       }
@@ -93,8 +134,60 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [notify, openPalette, setSaveStatus, setSidebarOpen, setView, toggleInspector, toggleSidebar])
 
+  const persistPanelWidths = () => {
+    const state = useStore.getState()
+    savePrefs({ sidebarWidth: state.sidebarWidth, inspectorWidth: state.inspectorWidth })
+  }
+
+  const startResize = (side: 'sidebar' | 'inspector') => (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || window.innerWidth < 1024) return
+    event.preventDefault()
+    resizingRef.current = side
+    setResizing(side)
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const onResizeMove = (side: 'sidebar' | 'inspector') => (event: React.PointerEvent<HTMLDivElement>) => {
+    if (resizingRef.current !== side) return
+    if (side === 'sidebar') {
+      const railRight = document.querySelector('.rail')?.getBoundingClientRect().right ?? 52
+      setPanelWidth('sidebar', event.clientX - railRight)
+    } else {
+      setPanelWidth('inspector', window.innerWidth - event.clientX)
+    }
+  }
+
+  const endResize = (side: 'sidebar' | 'inspector') => (event: React.PointerEvent<HTMLDivElement>) => {
+    if (resizingRef.current !== side) return
+    resizingRef.current = null
+    setResizing(null)
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    } catch {
+      // 指针可能已被浏览器释放。
+    }
+    persistPanelWidths()
+  }
+
+  const onResizeKeyDown = (side: 'sidebar' | 'inspector') => (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    const step = event.key === 'ArrowRight' ? 16 : -16
+    const state = useStore.getState()
+    setPanelWidth(side, (side === 'sidebar' ? state.sidebarWidth : state.inspectorWidth) + (side === 'sidebar' ? step : -step))
+    persistPanelWidths()
+  }
+
   return (
-    <div className="app">
+    <div
+      className={`app${resizing ? ' is-resizing' : ''}`}
+      style={
+        {
+          '--sidebar-w': `${sidebarWidth}px`,
+          '--inspector-w': `${inspectorWidth}px`,
+        } as CSSProperties
+      }
+    >
       <ViewRail />
       {view !== 'graph' && sidebarOpen && (
         <>
@@ -102,6 +195,22 @@ export function AppShell() {
           {view === 'notes' && <NotesSidebar />}
           {view === 'canvas' && <CanvasSidebar />}
           {view === 'mindmap' && <MindMapSidebar />}
+          <div
+            className="panel-resizer is-sidebar"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="调整侧栏宽度"
+            aria-valuemin={SIDEBAR_WIDTH.min}
+            aria-valuemax={SIDEBAR_WIDTH.max}
+            aria-valuenow={sidebarWidth}
+            tabIndex={0}
+            onPointerDown={startResize('sidebar')}
+            onPointerMove={onResizeMove('sidebar')}
+            onPointerUp={endResize('sidebar')}
+            onPointerCancel={endResize('sidebar')}
+            onKeyDown={onResizeKeyDown('sidebar')}
+            onBlur={persistPanelWidths}
+          />
         </>
       )}
       <div className="main-column">
@@ -125,15 +234,36 @@ export function AppShell() {
         )}
         <div className="work-area">
           {view === 'notes' && <NotesModule />}
-          {view === 'canvas' && <CanvasModule />}
-          {view === 'mindmap' && <MindMapModule />}
-          {view === 'graph' && <GraphView />}
+          <Suspense fallback={<ViewLoading />}>
+            {view === 'canvas' && <CanvasModule />}
+            {view === 'mindmap' && <MindMapModule />}
+            {view === 'graph' && <GraphView />}
+          </Suspense>
           {view !== 'graph' && inspectorOpen[view] && (
             <div className="inspector-scrim" onClick={() => toggleInspector(view)} />
           )}
         </div>
       </div>
+      {view !== 'graph' && inspectorOpen[view] && (
+        <div
+          className="panel-resizer is-inspector"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整面板宽度"
+          aria-valuemin={INSPECTOR_WIDTH.min}
+          aria-valuemax={INSPECTOR_WIDTH.max}
+          aria-valuenow={inspectorWidth}
+          tabIndex={0}
+          onPointerDown={startResize('inspector')}
+          onPointerMove={onResizeMove('inspector')}
+          onPointerUp={endResize('inspector')}
+          onPointerCancel={endResize('inspector')}
+          onKeyDown={onResizeKeyDown('inspector')}
+          onBlur={persistPanelWidths}
+        />
+      )}
       <CommandPalette />
+      <ShortcutSheet />
       <Toast />
       <ConfirmDialog />
     </div>

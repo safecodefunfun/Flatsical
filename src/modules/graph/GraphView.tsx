@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../../store/useStore'
-import { buildNoteGraph, extractSubgraph, layoutGraph } from '../../lib/graph'
+import { buildFolderGroups, buildNoteGraph, extractSubgraph, layoutGraph } from '../../lib/graph'
 import { collectVaultTags, countWords, extractTags, getBacklinks } from '../../lib/markdown'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon } from '../../components/Icon'
@@ -43,6 +43,7 @@ function clamp(value: number, min: number, max: number): number {
 
 export function GraphView() {
   const notes = useStore((state) => state.data.notes)
+  const folders = useStore((state) => state.data.folders)
   const activeNoteId = useStore((state) => state.activeNoteId)
   const createNote = useStore((state) => state.createNote)
   const setActiveNote = useStore((state) => state.setActiveNote)
@@ -53,6 +54,7 @@ export function GraphView() {
   const [query, setQuery] = useState('')
   const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [scope, setScope] = useState<Scope>('all')
+  const [colorByFolder, setColorByFolder] = useState(true)
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, k: 1 })
   const [overrides, setOverrides] = useState<Record<string, { x: number; y: number }>>({})
   const dragRef = useRef<DragState | null>(null)
@@ -84,6 +86,18 @@ export function GraphView() {
     () => layoutGraph(graphBase.nodes, graphBase.links, { width: WIDTH, height: HEIGHT }),
     [graphBase],
   )
+
+  const folderGroups = useMemo(
+    () => buildFolderGroups(filteredNotes, folders),
+    [filteredNotes, folders],
+  )
+  const colorIndexById = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const group of folderGroups) {
+      for (const id of group.noteIds) map.set(id, group.colorIndex)
+    }
+    return map
+  }, [folderGroups])
 
   const subgraph = useMemo(() => {
     const mapped = extractSubgraph(
@@ -393,7 +407,31 @@ export function GraphView() {
         <span className="graph-stat">
           {nodes.length} 篇 · {subgraph.links.length} 条双链 · {isolated} 篇孤立
         </span>
+        <label className="graph-toggle">
+          <input
+            type="checkbox"
+            checked={colorByFolder}
+            onChange={(event) => setColorByFolder(event.target.checked)}
+          />
+          按文件夹着色
+        </label>
       </div>
+
+      {colorByFolder && folderGroups.length > 1 && (
+        <div className="graph-legend" role="list" aria-label="文件夹图例">
+          {folderGroups.slice(0, 6).map((group) => (
+            <span
+              key={group.id ?? 'root'}
+              className={`graph-legend-item group-${group.colorIndex}`}
+              role="listitem"
+            >
+              <span className="graph-legend-dot" aria-hidden="true" />
+              {group.name}
+              <span className="graph-legend-count">{group.noteIds.length}</span>
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="graph-canvas" ref={canvasRef}>
         {filtersActive && nodes.length === 0 ? (
@@ -470,7 +508,9 @@ export function GraphView() {
                   return (
                     <g
                       key={node.id}
-                      className={`graph-node${highlighted ? '' : ' is-dimmed'}${
+                      className={`graph-node group-${
+                        colorByFolder ? (colorIndexById.get(node.id) ?? 0) : 0
+                      }${highlighted ? '' : ' is-dimmed'}${
                         node.id === activeNoteId ? ' is-active' : ''
                       }${selected ? ' is-selected' : ''}`}
                       transform={`translate(${node.x} ${node.y})`}

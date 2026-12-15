@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useStore, type NoteMode } from '../../store/useStore'
-import { MarkdownPreview } from '../../components/MarkdownPreview'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItemSpec } from '../../components/Menu'
 import { EmptyState } from '../../components/EmptyState'
 import { ImportButton } from '../../components/ImportButton'
 import { InspectorSection } from '../../components/InspectorSection'
+import { getNoteScroll, rememberNoteScroll } from '../../lib/prefs'
 import {
   backlinkSnippet,
   countWords,
@@ -15,10 +15,17 @@ import {
   getBacklinks,
   resolveNote,
 } from '../../lib/markdown'
-import { folderPath } from '../../lib/vault'
+import { folderPath } from '../../lib/paths'
 import { formatDate, timeAgo } from '../../lib/download'
 import { caretPoint, filterSlashCommands, SlashMenu } from './SlashMenu'
 import type { Note } from '../../types'
+
+// Markdown 渲染依赖较重（react-markdown/remark），按需加载，首屏只保留编辑器。
+const MarkdownPreview = lazy(() =>
+  import('../../components/MarkdownPreview').then((module) => ({
+    default: module.MarkdownPreview,
+  })),
+)
 
 const MODE_LABELS: { mode: NoteMode; label: string; icon: 'book' | 'edit' | 'split' }[] = [
   { mode: 'preview', label: '阅读', icon: 'book' },
@@ -296,6 +303,52 @@ function NoteEditor({
   } | null>(null)
 
   const slashItems = useMemo(() => filterSlashCommands(slash?.query ?? ''), [slash?.query])
+  const editorPaneRef = useRef<HTMLDivElement>(null)
+  const previewPaneRef = useRef<HTMLDivElement>(null)
+  const lastScrollRef = useRef<number | null>(null)
+  const scrollTimerRef = useRef<number | null>(null)
+
+  // 切换笔记时恢复上次阅读位置；离开时把当前位置写回 UI 偏好。
+  useEffect(() => {
+    const noteId = note.id
+    const top = getNoteScroll(noteId)
+    lastScrollRef.current = top
+    for (const pane of [editorPaneRef.current, previewPaneRef.current]) {
+      if (pane) pane.scrollTop = top
+    }
+    const textarea = textareaRef.current
+    const frame = textarea
+      ? requestAnimationFrame(() => {
+          if (textarea) textarea.scrollTop = top
+        })
+      : null
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame)
+      if (lastScrollRef.current !== null) rememberNoteScroll(noteId, lastScrollRef.current)
+    }
+  }, [note.id, textareaRef])
+
+  useEffect(
+    () => () => {
+      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current)
+    },
+    [],
+  )
+
+  const rememberScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const top = event.currentTarget.scrollTop
+    lastScrollRef.current = top
+    if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current)
+    scrollTimerRef.current = window.setTimeout(() => rememberNoteScroll(note.id, top), 400)
+  }
+
+  // 编辑器自身的滚动发生在 textarea 内，需要单独记忆。
+  const rememberTextScroll = (event: React.UIEvent<HTMLTextAreaElement>) => {
+    const top = event.currentTarget.scrollTop
+    lastScrollRef.current = top
+    if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current)
+    scrollTimerRef.current = window.setTimeout(() => rememberNoteScroll(note.id, top), 400)
+  }
 
   const pickSlash = (commandId: string) => {
     if (!slash) return
@@ -327,7 +380,7 @@ function NoteEditor({
   return (
     <div className={`note-body mode-${noteMode}`}>
       {noteMode !== 'preview' && (
-        <div className="note-pane">
+        <div className="note-pane" ref={editorPaneRef} onScroll={rememberScroll}>
           <div className="note-page">
             <textarea
               ref={textareaRef}
@@ -335,6 +388,7 @@ function NoteEditor({
               value={note.content}
               spellCheck={false}
               aria-label="笔记正文"
+              onScroll={rememberTextScroll}
               placeholder="用 Markdown 开始写作…&#10;&#10;试试输入 [[另一篇笔记]] 或 #标签，输入 / 插入结构化内容"
               onChange={(event) => {
                 // 组合输入期间不回写：Firefox 的拼音预览不在 value 里，重渲染会清空候选。
@@ -422,9 +476,17 @@ function NoteEditor({
         </div>
       )}
       {noteMode !== 'edit' && (
-        <div className="note-pane is-preview">
+        <div className="note-pane is-preview" ref={previewPaneRef} onScroll={rememberScroll}>
           <div className="note-page">
-            <MarkdownPreview content={note.content} />
+            <Suspense
+              fallback={
+                <div className="preview-loading" role="status">
+                  正在渲染预览…
+                </div>
+              }
+            >
+              <MarkdownPreview content={note.content} />
+            </Suspense>
             <BacklinksPanel note={note} />
           </div>
         </div>

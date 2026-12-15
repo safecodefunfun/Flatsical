@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { collectVaultTags, extractTags, searchNotes } from '../lib/markdown'
-import { folderPath } from '../lib/vault'
+import { folderPath } from '../lib/paths'
 import { timeAgo } from '../lib/download'
 import { ContextSidebar, SearchField } from './ContextSidebar'
 import { Menu, type MenuItemSpec } from './Menu'

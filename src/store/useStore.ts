@@ -18,7 +18,20 @@ import { clearPendingLoadIssue, getPendingLoadIssue, loadPersistedState, type Lo
 import { resolveNote } from '../lib/markdown'
 import { createMindMapTemplate, type MindMapDirection } from '../lib/mindmap'
 import { anchorPoint, edgeMidpoint, nearestAnchor } from '../lib/geometry'
-import { applyTheme, loadPrefs, savePrefs, type Prefs, type ThemeMode } from '../lib/prefs'
+import {
+  applyAccent,
+  applyDensity,
+  applyTheme,
+  INSPECTOR_WIDTH,
+  loadPrefs,
+  savePrefs,
+  SIDEBAR_WIDTH,
+  type AccentKey,
+  type Density,
+  type Prefs,
+  type ThemeMode,
+} from '../lib/prefs'
+import { planVaultMerge, type MergeStrategy } from '../lib/merge'
 
 export type NoteMode = 'edit' | 'preview' | 'split'
 
@@ -88,6 +101,11 @@ interface StoreState {
   toast: ToastState | null
   history: Record<string, CanvasHistory>
   theme: ThemeMode
+  density: Density
+  accent: AccentKey
+  sidebarWidth: number
+  inspectorWidth: number
+  shortcutsOpen: boolean
   sidebarOpen: boolean
   inspectorOpen: Record<ViewMode, boolean>
   expandedFolderIds: string[]
@@ -124,6 +142,11 @@ interface StoreState {
   openDialog: (request: DialogRequest) => void
   closeDialog: () => void
   setTheme: (theme: ThemeMode) => void
+  setDensity: (density: Density) => void
+  setAccent: (accent: AccentKey) => void
+  setPanelWidth: (side: 'sidebar' | 'inspector', width: number) => void
+  openShortcuts: () => void
+  closeShortcuts: () => void
   toggleSidebar: () => void
   setSidebarOpen: (open: boolean) => void
   toggleInspector: (view?: ViewMode) => void
@@ -189,7 +212,7 @@ interface StoreState {
   deleteMindMapNode: (nodeId: string) => void
 
   replaceData: (data: VaultData) => void
-  mergeData: (data: VaultData) => void
+  mergeData: (data: VaultData, strategy?: MergeStrategy) => void
 }
 
 function cloneCanvas(canvas: CanvasDoc): CanvasDoc {
@@ -277,6 +300,8 @@ const initialMindMapId = firstExistingMindMapId(initialData, persisted?.activeMi
 const initialNoteId = persisted?.activeNoteId ?? initialData.notes[0]?.id ?? null
 const initialPrefs = loadPrefs()
 applyTheme(initialPrefs.theme)
+applyDensity(initialPrefs.density)
+applyAccent(initialPrefs.accent)
 
 let toastSeq = 0
 
@@ -317,6 +342,11 @@ export const useStore = create<StoreState>()((set, get) => ({
   toast: null,
   history: {},
   theme: initialPrefs.theme,
+  density: initialPrefs.density,
+  accent: initialPrefs.accent,
+  sidebarWidth: initialPrefs.sidebarWidth,
+  inspectorWidth: initialPrefs.inspectorWidth,
+  shortcutsOpen: false,
   sidebarOpen: initialPrefs.sidebarOpen,
   inspectorOpen: initialPrefs.inspectorOpen,
   expandedFolderIds:
@@ -390,6 +420,34 @@ export const useStore = create<StoreState>()((set, get) => ({
     persistPrefs({ theme })
     set({ theme })
   },
+
+  setDensity: (density) => {
+    applyDensity(density)
+    persistPrefs({ density })
+    set({ density })
+  },
+
+  setAccent: (accent) => {
+    applyAccent(accent)
+    persistPrefs({ accent })
+    set({ accent })
+  },
+
+  setPanelWidth: (side, width) => {
+    if (side === 'sidebar') {
+      const sidebarWidth = Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, Math.round(width)))
+      set({ sidebarWidth })
+      return
+    }
+    const inspectorWidth = Math.min(
+      INSPECTOR_WIDTH.max,
+      Math.max(INSPECTOR_WIDTH.min, Math.round(width)),
+    )
+    set({ inspectorWidth })
+  },
+
+  openShortcuts: () => set({ shortcutsOpen: true }),
+  closeShortcuts: () => set({ shortcutsOpen: false }),
 
   toggleSidebar: () => {
     const sidebarOpen = !get().sidebarOpen
@@ -1195,47 +1253,15 @@ export const useStore = create<StoreState>()((set, get) => ({
     })
   },
 
-  mergeData: (data) =>
+  mergeData: (data, strategy = 'duplicate') =>
     set((state) => {
-      const noteIds = new Set(state.data.notes.map((note) => note.id))
-      const folderIds = new Set(state.data.folders.map((folder) => folder.id))
-      const canvasIds = new Set(state.data.canvases.map((canvas) => canvas.id))
-      const notes = [...state.data.notes]
-      for (const note of data.notes) {
-        if (!noteIds.has(note.id)) {
-          noteIds.add(note.id)
-          notes.push(note)
-        }
-      }
-      const folders = [...state.data.folders]
-      for (const folder of data.folders) {
-        if (!folderIds.has(folder.id)) {
-          folderIds.add(folder.id)
-          folders.push(folder)
-        }
-      }
-      const canvases = [...state.data.canvases]
-      for (const canvas of data.canvases) {
-        if (!canvasIds.has(canvas.id)) {
-          canvasIds.add(canvas.id)
-          canvases.push(canvas)
-        }
-      }
-      const mindMapIds = new Set(state.data.mindmaps.map((mindmap) => mindmap.id))
-      const mindmaps = [...state.data.mindmaps]
-      for (const mindmap of data.mindmaps ?? []) {
-        if (!mindMapIds.has(mindmap.id)) {
-          mindMapIds.add(mindmap.id)
-          mindmaps.push(mindmap)
-        }
-      }
-      const nextCanvasId = firstExistingCanvasId({ ...state.data, canvases }, state.activeCanvasId)
-      const nextMindMapId = firstExistingMindMapId(
-        { ...state.data, canvases, mindmaps },
-        state.activeMindMapId,
-      )
+      const plan = planVaultMerge(state.data, data, strategy)
+      const notes = plan.data.notes
+      const mindmaps = plan.data.mindmaps
+      const nextCanvasId = firstExistingCanvasId(plan.data, state.activeCanvasId)
+      const nextMindMapId = firstExistingMindMapId(plan.data, state.activeMindMapId)
       return {
-        data: { ...state.data, notes, folders, canvases, mindmaps },
+        data: plan.data,
         activeNoteId: state.activeNoteId ?? notes[0]?.id ?? null,
         activeCanvasId: nextCanvasId,
         activeMindMapId: nextMindMapId,
