@@ -5,6 +5,7 @@ import { useStore } from '../store/useStore'
 import { remarkFlatsicalWiki, resolveNote } from '../lib/markdown'
 import type { CanvasDoc, Note } from '../types'
 import { CanvasThumbnail } from './CanvasThumbnail'
+import { Icon } from './Icon'
 
 interface ParsedHref {
   kind: 'note' | 'canvas' | 'tag'
@@ -29,21 +30,21 @@ function CanvasEmbedCard({ canvasId }: { canvasId: string }) {
   const setActiveCanvas = useStore((state) => state.setActiveCanvas)
   const setView = useStore((state) => state.setView)
   if (!canvas) {
-    return <span className="canvas-embed missing">画布不存在：{canvasId}</span>
+    return <span className="embed-card is-missing">画布不存在：{canvasId}</span>
   }
   return (
-    <span className="canvas-embed">
-      <span className="canvas-embed-head">
-        <span className="canvas-embed-icon">▦</span>
-        <span className="canvas-embed-title">{canvas.title}</span>
-        <span className="canvas-embed-meta">
+    <span className="embed-card">
+      <span className="embed-head">
+        <Icon name="canvas" />
+        <span className="embed-title">{canvas.title}</span>
+        <span className="embed-meta">
           {canvas.nodes.length} 节点 · {canvas.edges.length} 连线
         </span>
       </span>
       <CanvasThumbnail canvas={canvas} height={110} />
-      <span className="canvas-embed-actions">
+      <span className="embed-foot">
         <button
-          className="btn small"
+          className="btn btn-sm"
           onClick={() => {
             setActiveCanvas(canvas.id)
             setView('canvas')
@@ -51,7 +52,6 @@ function CanvasEmbedCard({ canvasId }: { canvasId: string }) {
         >
           打开画布
         </button>
-        <span className="canvas-embed-id">![[canvas:{canvas.id}]]</span>
       </span>
     </span>
   )
@@ -64,7 +64,7 @@ function NoteEmbedCard({ target }: { target: string }) {
   const setActiveTag = useStore((state) => state.setActiveTag)
   const note = resolveNote(notes, target)
   if (!note) {
-    return <span className="canvas-embed missing">笔记不存在：{target}</span>
+    return <span className="embed-card is-missing">笔记不存在：{target}</span>
   }
   const excerpt = note.content
     .replace(/^#.*$/gm, '')

@@ -1,5 +1,7 @@
 import { useStore } from '../../store/useStore'
 import { formatDate } from '../../lib/download'
+import { Icon } from '../../components/Icon'
+import { InspectorSection } from '../../components/InspectorSection'
 import type { MindMapDoc } from '../../types'
 
 export function MindMapInspector({ mindmap }: { mindmap: MindMapDoc }) {
@@ -9,6 +11,7 @@ export function MindMapInspector({ mindmap }: { mindmap: MindMapDoc }) {
   const updateText = useStore((state) => state.updateMindMapNodeText)
   const toggleCollapse = useStore((state) => state.toggleMindMapCollapse)
   const deleteNode = useStore((state) => state.deleteMindMapNode)
+  const toggleInspector = useStore((state) => state.toggleInspector)
 
   const node = mindmap.nodes.find((item) => item.id === selectedNodeId) ?? null
   const children = node ? mindmap.nodes.filter((item) => item.parentId === node.id) : []
@@ -18,77 +21,80 @@ export function MindMapInspector({ mindmap }: { mindmap: MindMapDoc }) {
     : 0
 
   return (
-    <aside className="inspector">
+    <aside className="inspector" aria-label="导图属性">
+      <div className="inspector-head">
+        属性
+        <span className="spacer" />
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="收起面板"
+          onClick={() => toggleInspector('mindmap')}
+        >
+          <Icon name="x" size={14} />
+        </button>
+      </div>
+
       {node ? (
-        <>
-          <section className="inspector-section">
-            <h3>
-              主题
-              <span className="shape-badge">
-                {node.id === mindmap.rootId ? '中心主题' : '分支主题'}
-              </span>
-            </h3>
-            <label className="field-label">文本</label>
-            <textarea
-              className="inspector-textarea"
-              value={node.text}
-              placeholder="输入主题…"
-              onChange={(event) => updateText(node.id, event.target.value)}
-              onBlur={() => {
-                if (!node.text.trim()) updateText(node.id, '未命名主题')
-              }}
-            />
-            <div className="meta-list compact">
-              <div>
-                <span>直接子主题</span>
-                <b>{children.length}</b>
-              </div>
-              <div>
-                <span>状态</span>
-                <b>{node.collapsed ? '已折叠' : '展开'}</b>
-              </div>
+        <InspectorSection
+          title="主题"
+          badge={node.id === mindmap.rootId ? '中心主题' : '分支主题'}
+        >
+          <label className="field-label">文本</label>
+          <textarea
+            className="textarea"
+            value={node.text}
+            placeholder="输入主题…"
+            aria-label="主题文本"
+            onChange={(event) => updateText(node.id, event.target.value)}
+            onBlur={() => {
+              if (!node.text.trim()) updateText(node.id, '未命名主题')
+            }}
+          />
+          <div className="meta-list">
+            <div>
+              <span>直接子主题</span>
+              <b>{children.length}</b>
             </div>
-            <button className="btn full" onClick={() => addChild(node.id)}>
-              新增子节点（Tab）
-            </button>
-            <button
-              className="btn full"
-              disabled={node.id === mindmap.rootId}
-              onClick={() => addSibling(node.id)}
-            >
-              新增同级节点（Enter）
-            </button>
-            <button
-              className="btn full"
-              disabled={children.length === 0}
-              onClick={() => toggleCollapse(node.id)}
-            >
-              {node.collapsed ? '展开分支' : '折叠分支'}
-            </button>
-            <button
-              className="btn full danger"
-              disabled={node.id === mindmap.rootId}
-              onClick={() => deleteNode(node.id)}
-            >
-              删除节点及其子主题
-            </button>
-          </section>
-          <section className="inspector-section">
-            <h3>布局说明</h3>
-            <p className="inspector-hint">
-              节点位置由层级自动计算：中心主题居中，一级分支左右展开，更深的层级继续向外排列。
-            </p>
-          </section>
-        </>
+            <div>
+              <span>状态</span>
+              <b>{node.collapsed ? '已折叠' : '展开'}</b>
+            </div>
+          </div>
+          <button className="btn btn-block" onClick={() => addChild(node.id)}>
+            新增子节点
+            <span className="kbd">Tab</span>
+          </button>
+          <button
+            className="btn btn-block"
+            disabled={node.id === mindmap.rootId}
+            onClick={() => addSibling(node.id)}
+          >
+            新增同级节点
+            <span className="kbd">Enter</span>
+          </button>
+          <button
+            className="btn btn-block"
+            disabled={children.length === 0}
+            onClick={() => toggleCollapse(node.id)}
+          >
+            {node.collapsed ? '展开分支' : '折叠分支'}
+          </button>
+          <button
+            className="btn btn-block btn-danger"
+            disabled={node.id === mindmap.rootId}
+            onClick={() => deleteNode(node.id)}
+          >
+            删除节点及其子主题
+          </button>
+        </InspectorSection>
       ) : (
-        <section className="inspector-section">
-          <h3>思维导图</h3>
-          <p className="inspector-empty">点击任意节点以编辑或增删分支。</p>
-        </section>
+        <InspectorSection title="编辑">
+          <p className="empty-hint">点击任意节点以编辑或增删分支。</p>
+        </InspectorSection>
       )}
 
-      <section className="inspector-section">
-        <h3>导图信息</h3>
+      <InspectorSection title="导图信息">
         <div className="meta-list">
           <div>
             <span>主题总数</span>
@@ -107,28 +113,24 @@ export function MindMapInspector({ mindmap }: { mindmap: MindMapDoc }) {
             <b>{formatDate(mindmap.updatedAt)}</b>
           </div>
         </div>
-      </section>
+      </InspectorSection>
 
-      <section className="inspector-section">
-        <h3>快捷键</h3>
+      <InspectorSection title="快捷键" defaultOpen={false}>
         <ul className="shortcut-list">
           <li>
-            <kbd>Tab</kbd> 新增子节点
+            <span className="kbd">Tab</span> 新增子节点
           </li>
           <li>
-            <kbd>Enter</kbd> 新增同级节点
+            <span className="kbd">Enter</span> 新增同级节点
           </li>
           <li>
-            <kbd>F2</kbd> / 双击 编辑文本
+            <span className="kbd">F2</span> / 双击 编辑文本
           </li>
           <li>
-            <kbd>Delete</kbd> 删除节点
-          </li>
-          <li>
-            <kbd>Esc</kbd> 取消选择
+            <span className="kbd">Delete</span> 删除节点（可撤销）
           </li>
         </ul>
-      </section>
+      </InspectorSection>
     </aside>
   )
 }

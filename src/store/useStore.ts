@@ -14,9 +14,10 @@ import {
   type VaultData,
   type ViewMode,
 } from '../types'
-import { loadPersistedState } from './storage'
+import { loadPersistedState, type SaveStatus } from './storage'
 import { resolveNote } from '../lib/markdown'
 import { createMindMapTemplate } from '../lib/mindmap'
+import { applyTheme, loadPrefs, savePrefs, type Prefs, type ThemeMode } from '../lib/prefs'
 
 export type NoteMode = 'edit' | 'preview' | 'split'
 
@@ -32,6 +33,35 @@ export interface AddNodeResult {
   nodeId: string
 }
 
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+
+export interface ToastState {
+  id: number
+  message: string
+  tone: 'info' | 'success' | 'danger'
+  action: ToastAction | null
+  duration: number
+}
+
+export interface DialogRequest {
+  title: string
+  description: string
+  confirmLabel: string
+  tone: 'default' | 'danger'
+  onConfirm: () => void
+}
+
+/** 破坏性操作用「操作前的 VaultData 快照」实现撤销，避免逐字段反向补丁。 */
+export interface UndoSnapshot {
+  data: VaultData
+  activeNoteId: string | null
+  activeCanvasId: string
+  activeMindMapId: string
+}
+
 interface StoreState {
   data: VaultData
   view: ViewMode
@@ -44,8 +74,15 @@ interface StoreState {
   searchQuery: string
   activeTag: string | null
   noteMode: NoteMode
-  toast: string | null
+  toast: ToastState | null
   history: Record<string, CanvasHistory>
+  theme: ThemeMode
+  sidebarOpen: boolean
+  inspectorOpen: Record<ViewMode, boolean>
+  expandedFolderIds: string[]
+  saveStatus: SaveStatus
+  dialog: DialogRequest | null
+  undoSnapshot: UndoSnapshot | null
 
   setView: (view: ViewMode) => void
   setActiveNote: (noteId: string | null) => void
@@ -55,7 +92,19 @@ interface StoreState {
   setSearchQuery: (query: string) => void
   setActiveTag: (tag: string | null) => void
   setNoteMode: (mode: NoteMode) => void
-  notify: (message: string) => void
+  notify: (
+    message: string,
+    options?: { tone?: ToastState['tone']; action?: ToastAction | null; duration?: number },
+  ) => void
+  dismissToast: () => void
+  openDialog: (request: DialogRequest) => void
+  closeDialog: () => void
+  setTheme: (theme: ThemeMode) => void
+  toggleSidebar: () => void
+  toggleInspector: (view?: ViewMode) => void
+  toggleFolder: (folderId: string) => void
+  setSaveStatus: (status: SaveStatus) => void
+  restoreUndo: () => boolean
   selectNodes: (ids: string[]) => void
   selectEdge: (edgeId: string | null) => void
   clearSelection: () => void
@@ -195,6 +244,23 @@ const initialData = persisted?.data ?? createSeedData()
 const initialCanvasId = firstExistingCanvasId(initialData, persisted?.activeCanvasId)
 const initialMindMapId = firstExistingMindMapId(initialData, persisted?.activeMindMapId)
 const initialNoteId = persisted?.activeNoteId ?? initialData.notes[0]?.id ?? null
+const initialPrefs = loadPrefs()
+applyTheme(initialPrefs.theme)
+
+let toastSeq = 0
+
+function persistPrefs(patch: Partial<Prefs>): void {
+  savePrefs(patch)
+}
+
+function snapshotOf(state: StoreState): UndoSnapshot {
+  return {
+    data: state.data,
+    activeNoteId: state.activeNoteId,
+    activeCanvasId: state.activeCanvasId,
+    activeMindMapId: state.activeMindMapId,
+  }
+}
 
 export const useStore = create<StoreState>()((set, get) => ({
   data: initialData,
@@ -211,6 +277,16 @@ export const useStore = create<StoreState>()((set, get) => ({
   noteMode: 'split',
   toast: null,
   history: {},
+  theme: initialPrefs.theme,
+  sidebarOpen: initialPrefs.sidebarOpen,
+  inspectorOpen: initialPrefs.inspectorOpen,
+  expandedFolderIds:
+    initialPrefs.expandedFolderIds.length > 0
+      ? initialPrefs.expandedFolderIds
+      : initialData.folders.map((folder) => folder.id),
+  saveStatus: 'idle',
+  dialog: null,
+  undoSnapshot: null,
 
   setView: (view) => set({ view }),
   setActiveNote: (noteId) => set({ activeNoteId: noteId }),
@@ -227,13 +303,82 @@ export const useStore = create<StoreState>()((set, get) => ({
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setActiveTag: (activeTag) => set({ activeTag }),
   setNoteMode: (noteMode) => set({ noteMode }),
-  notify: (message) => {
-    set({ toast: message })
-    if (typeof window !== 'undefined') {
-      window.setTimeout(() => {
-        if (get().toast === message) set({ toast: null })
-      }, 2600)
+
+  notify: (message, options) => {
+    toastSeq += 1
+    const toast: ToastState = {
+      id: toastSeq,
+      message,
+      tone: options?.tone ?? 'info',
+      action: options?.action ?? null,
+      duration: options?.duration ?? (options?.action ? 6000 : 4000),
     }
+    set({ toast })
+  },
+
+  dismissToast: () => set({ toast: null }),
+
+  openDialog: (request) => set({ dialog: request }),
+  closeDialog: () => set({ dialog: null }),
+
+  setTheme: (theme) => {
+    applyTheme(theme)
+    persistPrefs({ theme })
+    set({ theme })
+  },
+
+  toggleSidebar: () => {
+    const sidebarOpen = !get().sidebarOpen
+    persistPrefs({ sidebarOpen })
+    set({ sidebarOpen })
+  },
+
+  toggleInspector: (view) => {
+    const target = view ?? get().view
+    const inspectorOpen = {
+      ...get().inspectorOpen,
+      [target]: !get().inspectorOpen[target],
+    }
+    persistPrefs({ inspectorOpen })
+    set({ inspectorOpen })
+  },
+
+  toggleFolder: (folderId) => {
+    const expandedFolderIds = get().expandedFolderIds.includes(folderId)
+      ? get().expandedFolderIds.filter((id) => id !== folderId)
+      : [...get().expandedFolderIds, folderId]
+    persistPrefs({ expandedFolderIds })
+    set({ expandedFolderIds })
+  },
+
+  setSaveStatus: (saveStatus) => set({ saveStatus }),
+
+  restoreUndo: () => {
+    const snapshot = get().undoSnapshot
+    if (!snapshot) return false
+    const noteIds = new Set(snapshot.data.notes.map((note) => note.id))
+    const canvasIds = new Set(snapshot.data.canvases.map((canvas) => canvas.id))
+    const mindmapIds = new Set(snapshot.data.mindmaps.map((mindmap) => mindmap.id))
+    const current = get()
+    set({
+      data: snapshot.data,
+      undoSnapshot: null,
+      activeNoteId:
+        current.activeNoteId && noteIds.has(current.activeNoteId)
+          ? current.activeNoteId
+          : snapshot.activeNoteId && noteIds.has(snapshot.activeNoteId)
+            ? snapshot.activeNoteId
+            : snapshot.data.notes[0]?.id ?? null,
+      activeCanvasId: canvasIds.has(current.activeCanvasId)
+        ? current.activeCanvasId
+        : snapshot.activeCanvasId,
+      activeMindMapId: mindmapIds.has(current.activeMindMapId)
+        ? current.activeMindMapId
+        : snapshot.activeMindMapId,
+      selectedNodeIds: [],
+      selectedEdgeId: null,
+    })
+    return true
   },
 
   selectNodes: (ids) => set({ selectedNodeIds: ids, selectedEdgeId: null }),
@@ -272,9 +417,13 @@ export const useStore = create<StoreState>()((set, get) => ({
       },
     })),
 
-  deleteNote: (noteId) =>
+  deleteNote: (noteId) => {
+    const before = get()
+    const note = before.data.notes.find((item) => item.id === noteId)
+    if (!note) return
+    const snapshot = snapshotOf(before)
     set((state) => {
-      const notes = state.data.notes.filter((note) => note.id !== noteId)
+      const notes = state.data.notes.filter((item) => item.id !== noteId)
       return {
         data: {
           ...state.data,
@@ -287,16 +436,24 @@ export const useStore = create<StoreState>()((set, get) => ({
           })),
         },
         activeNoteId: state.activeNoteId === noteId ? notes[0]?.id ?? null : state.activeNoteId,
+        undoSnapshot: snapshot,
       }
-    }),
+    })
+    get().notify(`已删除「${note.title}」`, {
+      action: { label: '撤销', run: () => get().restoreUndo() && get().notify('已恢复删除') },
+    })
+  },
 
   createFolder: (name, parentId = null) => {
     const id = uid('folder')
+    const expandedFolderIds = [...get().expandedFolderIds, id]
+    persistPrefs({ expandedFolderIds })
     set((state) => ({
       data: {
         ...state.data,
         folders: [...state.data.folders, { id, name: name.trim() || '新建文件夹', parentId }],
       },
+      expandedFolderIds,
     }))
     return id
   },
@@ -311,7 +468,11 @@ export const useStore = create<StoreState>()((set, get) => ({
       },
     })),
 
-  deleteFolder: (folderId) =>
+  deleteFolder: (folderId) => {
+    const before = get()
+    const folder = before.data.folders.find((item) => item.id === folderId)
+    if (!folder) return
+    const snapshot = snapshotOf(before)
     set((state) => {
       const noteIds = new Set(
         state.data.notes.filter((note) => note.folderId === folderId).map((note) => note.id),
@@ -320,16 +481,21 @@ export const useStore = create<StoreState>()((set, get) => ({
         data: {
           ...state.data,
           folders: state.data.folders
-            .filter((folder) => folder.id !== folderId)
-            .map((folder) => (folder.parentId === folderId ? { ...folder, parentId: null } : folder)),
+            .filter((item) => item.id !== folderId)
+            .map((item) => (item.parentId === folderId ? { ...item, parentId: null } : item)),
           notes: state.data.notes.map((note) =>
             note.folderId === folderId ? { ...note, folderId: null } : note,
           ),
         },
         activeNoteId:
           state.activeNoteId && noteIds.has(state.activeNoteId) ? null : state.activeNoteId,
+        undoSnapshot: snapshot,
       }
-    }),
+    })
+    get().notify(`已删除文件夹「${folder.name}」`, {
+      action: { label: '撤销', run: () => get().restoreUndo() && get().notify('已恢复删除') },
+    })
+  },
 
   moveNote: (noteId, folderId) => get().updateNote(noteId, { folderId }),
 
@@ -361,10 +527,17 @@ export const useStore = create<StoreState>()((set, get) => ({
       },
     })),
 
-  deleteCanvas: (canvasId) =>
+  deleteCanvas: (canvasId) => {
+    const before = get()
+    if (before.data.canvases.length <= 1) {
+      before.notify('至少保留一个画布', { tone: 'danger' })
+      return
+    }
+    const canvas = before.data.canvases.find((item) => item.id === canvasId)
+    if (!canvas) return
+    const snapshot = snapshotOf(before)
     set((state) => {
-      if (state.data.canvases.length <= 1) return {}
-      const canvases = state.data.canvases.filter((canvas) => canvas.id !== canvasId)
+      const canvases = state.data.canvases.filter((item) => item.id !== canvasId)
       const history = { ...state.history }
       delete history[canvasId]
       return {
@@ -374,8 +547,13 @@ export const useStore = create<StoreState>()((set, get) => ({
         selectedNodeIds: [],
         selectedEdgeId: null,
         history,
+        undoSnapshot: snapshot,
       }
-    }),
+    })
+    get().notify(`已删除画布「${canvas.title}」`, {
+      action: { label: '撤销', run: () => get().restoreUndo() && get().notify('已恢复删除') },
+    })
+  },
 
   updateCanvas: (canvasId, producer, recordHistory = false) =>
     set((state) => {
@@ -651,18 +829,27 @@ export const useStore = create<StoreState>()((set, get) => ({
       },
     })),
 
-  deleteMindMap: (mindMapId) =>
+  deleteMindMap: (mindMapId) => {
+    const before = get()
+    const mindmap = before.data.mindmaps.find((item) => item.id === mindMapId)
+    if (!mindmap) return
+    const snapshot = snapshotOf(before)
     set((state) => {
-      const mindmaps = state.data.mindmaps.filter((mindmap) => mindmap.id !== mindMapId)
+      const mindmaps = state.data.mindmaps.filter((item) => item.id !== mindMapId)
       const activeMindMapId =
         state.activeMindMapId === mindMapId ? mindmaps[0]?.id ?? '' : state.activeMindMapId
-      const activeMap = mindmaps.find((mindmap) => mindmap.id === activeMindMapId)
+      const activeMap = mindmaps.find((item) => item.id === activeMindMapId)
       return {
         data: { ...state.data, mindmaps },
         activeMindMapId,
         selectedMindMapNodeId: activeMap?.rootId ?? null,
+        undoSnapshot: snapshot,
       }
-    }),
+    })
+    get().notify(`已删除导图「${mindmap.title}」`, {
+      action: { label: '撤销', run: () => get().restoreUndo() && get().notify('已恢复删除') },
+    })
+  },
 
   updateMindMap: (mindMapId, producer) =>
     set((state) => {
@@ -749,6 +936,7 @@ export const useStore = create<StoreState>()((set, get) => ({
     if (!mindmap) return
     const node = mindmap.nodes.find((item) => item.id === nodeId)
     if (!node || node.id === mindmap.rootId) return
+    const snapshot = snapshotOf(state)
     const removed = new Set<string>([nodeId])
     let changed = true
     while (changed) {
@@ -764,7 +952,13 @@ export const useStore = create<StoreState>()((set, get) => ({
       ...current,
       nodes: current.nodes.filter((item) => !removed.has(item.id)),
     }))
-    set({ selectedMindMapNodeId: node.parentId ?? mindmap.rootId })
+    set({
+      selectedMindMapNodeId: node.parentId ?? mindmap.rootId,
+      undoSnapshot: snapshot,
+    })
+    state.notify(`已删除 ${removed.size} 个主题`, {
+      action: { label: '撤销', run: () => get().restoreUndo() && get().notify('已恢复删除') },
+    })
   },
 
   replaceData: (data) => {
@@ -782,6 +976,7 @@ export const useStore = create<StoreState>()((set, get) => ({
       history: {},
       searchQuery: '',
       activeTag: null,
+      undoSnapshot: null,
     })
   },
 

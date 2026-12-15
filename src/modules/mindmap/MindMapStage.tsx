@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../../store/useStore'
 import { layoutMindMap } from '../../lib/mindmap'
+import { Icon } from '../../components/Icon'
+import { HelpSheet } from '../../components/HelpSheet'
+import { MINDMAP_SHORTCUTS } from '../../lib/shortcuts'
 import type { MindMapDoc } from '../../types'
 
 interface Transform {
@@ -35,6 +38,7 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
   const panRef = useRef<PanState | null>(null)
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, scale: 1 })
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
 
   const layout = useMemo(() => layoutMindMap(mindmap), [mindmap])
   const editingNode = layout.nodes.find((node) => node.id === editingNodeId) ?? null
@@ -78,10 +82,18 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
     if (!element) return
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
+      if (!(event.metaKey || event.ctrlKey)) {
+        setTransform((previous) => ({
+          ...previous,
+          x: previous.x - event.deltaX,
+          y: previous.y - event.deltaY,
+        }))
+        return
+      }
       const rect = element.getBoundingClientRect()
       const mx = event.clientX - rect.left
       const my = event.clientY - rect.top
-      const factor = Math.exp(-event.deltaY * 0.0016)
+      const factor = Math.exp(-event.deltaY * 0.0022)
       setTransform((previous) => {
         const scale = clamp(previous.scale * factor, 0.2, 2.5)
         const ratio = scale / previous.scale
@@ -131,6 +143,10 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (helpOpen) {
+        if (event.key === 'Escape') setHelpOpen(false)
+        return
+      }
       const target = event.target as HTMLElement | null
       if (target && (target.closest('input, textarea, select') || target.isContentEditable)) {
         return
@@ -206,7 +222,9 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
   return (
     <div className="canvas-stage mindmap-stage">
       <div
-        className="canvas-viewport mindmap-viewport"
+        className={`canvas-viewport mindmap-viewport${
+          transform.scale < 0.6 ? ' is-zoomed-out' : ''
+        }`}
         ref={viewportRef}
         onPointerDown={onBackgroundPointerDown}
         onPointerMove={onPointerMove}
@@ -214,16 +232,16 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
         onPointerCancel={onPointerUp}
         onContextMenu={(event) => event.preventDefault()}
         style={{
-          backgroundSize: `${24 * transform.scale}px ${24 * transform.scale}px, ${
-            120 * transform.scale
-          }px ${120 * transform.scale}px`,
-          backgroundPosition: `${transform.x}px ${transform.y}px, ${transform.x}px ${transform.y}px`,
+          backgroundSize: `${24 * transform.scale}px ${24 * transform.scale}px`,
+          backgroundPosition: `${transform.x}px ${transform.y}px`,
+          ['--zoom' as string]: transform.scale,
         }}
       >
         <div
           className="canvas-world"
           style={{
             transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
+            ['--zoom' as string]: transform.scale,
           }}
         >
           <svg className="canvas-edges mindmap-edges" width={1} height={1} aria-hidden="true">
@@ -244,10 +262,14 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
               <div
                 key={node.id}
                 data-mindmap-node={node.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`主题：${node.text || '未命名主题'}`}
+                aria-pressed={selected}
                 className={`mindmap-node depth-${Math.min(node.depth, 2)} ${branch}${
                   node.side === 'root' ? ' mindmap-root' : ''
-                }${selected ? ' selected' : ''}${editing ? ' editing' : ''}${
-                  node.collapsed ? ' collapsed' : ''
+                }${selected ? ' is-selected' : ''}${editing ? ' is-editing' : ''}${
+                  node.collapsed ? ' is-collapsed' : ''
                 }`}
                 style={{
                   left: node.x,
@@ -263,12 +285,20 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
                   event.stopPropagation()
                   startEditing(node.id)
                 }}
+                onKeyDown={(event) => {
+                  if (editing) return
+                  if (event.key === 'Enter' || event.key === 'F2') {
+                    event.preventDefault()
+                    startEditing(node.id)
+                  }
+                }}
               >
                 {editing && editingNode ? (
                   <textarea
                     className="mindmap-textarea"
                     autoFocus
                     value={editingNode.text}
+                    aria-label="主题文本"
                     onFocus={(event) => event.currentTarget.select()}
                     onPointerDown={(event) => event.stopPropagation()}
                     onChange={(event) => {
@@ -312,7 +342,10 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
                 )}
                 {node.hasChildren && !editing && (
                   <button
+                    type="button"
                     className={`mindmap-collapse side-${node.side}`}
+                    aria-label={node.collapsed ? `展开 ${node.childCount} 个分支` : '折叠分支'}
+                    aria-expanded={!node.collapsed}
                     title={node.collapsed ? `展开 ${node.childCount} 个分支` : '折叠分支'}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
@@ -329,34 +362,67 @@ export function MindMapStage({ mindmap }: { mindmap: MindMapDoc }) {
         </div>
       </div>
 
-      <div className="canvas-hud hud-zoom">
-        <button className="hud-btn" title="缩小" onClick={() => zoomBy(1 / 1.2)}>
-          −
+      <div className="zoom-control">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="缩小"
+          title="缩小"
+          onClick={() => zoomBy(1 / 1.2)}
+        >
+          <Icon name="minus" />
         </button>
         <button
-          className="zoom-label"
+          type="button"
+          className="zoom-value"
+          aria-label="重置为 100%"
           title="重置为 100%"
           onClick={() => zoomBy(1 / transform.scale)}
         >
           {Math.round(transform.scale * 100)}%
         </button>
-        <button className="hud-btn" title="放大" onClick={() => zoomBy(1.2)}>
-          +
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="放大"
+          title="放大"
+          onClick={() => zoomBy(1.2)}
+        >
+          <Icon name="plus" />
         </button>
-        <span className="hud-sep" />
-        <button className="hud-btn" title="适配内容" onClick={fitView}>
-          ⤢
+        <span className="tool-sep" />
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="适配内容"
+          title="适配内容"
+          onClick={fitView}
+        >
+          <Icon name="fit" />
         </button>
       </div>
 
-      <div className="canvas-hint">
-        Tab 新增子节点 · Enter 新增同级 · 双击或 F2 编辑 · Delete 删除 · 折叠按钮收起分支
+      <div className="canvas-help">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="导图快捷键"
+          aria-pressed={helpOpen}
+          title="导图快捷键"
+          onClick={() => setHelpOpen((value) => !value)}
+        >
+          <Icon name="help" />
+        </button>
+        {helpOpen && (
+          <>
+            <div className="menu-backdrop" onClick={() => setHelpOpen(false)} />
+            <HelpSheet title="导图快捷键" rows={MINDMAP_SHORTCUTS} className="canvas-help-sheet" />
+          </>
+        )}
       </div>
 
       {layout.hiddenCount > 0 && (
-        <div className="mindmap-hidden-badge">
-          已折叠 {layout.hiddenCount} 个主题
-        </div>
+        <div className="mindmap-hidden-badge">已折叠 {layout.hiddenCount} 个主题</div>
       )}
     </div>
   )

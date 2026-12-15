@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../../store/useStore'
 import { buildNoteGraph, layoutGraph } from '../../lib/graph'
+import { EmptyState } from '../../components/EmptyState'
+import { Icon } from '../../components/Icon'
 
 const WIDTH = 960
 const HEIGHT = 620
@@ -8,6 +10,7 @@ const HEIGHT = 620
 export function GraphView() {
   const notes = useStore((state) => state.data.notes)
   const activeNoteId = useStore((state) => state.activeNoteId)
+  const createNote = useStore((state) => state.createNote)
   const setActiveNote = useStore((state) => state.setActiveNote)
   const setView = useStore((state) => state.setView)
   const [hovered, setHovered] = useState<string | null>(null)
@@ -32,43 +35,59 @@ export function GraphView() {
 
   const isolated = graph.nodes.filter((node) => node.degree === 0).length
 
-  return (
-    <div className="graph-view">
-      <header className="graph-head">
-        <div>
-          <h2>笔记关系图谱</h2>
-          <p>
-            {graph.nodes.length} 篇笔记 · {graph.links.length} 条双链 · {isolated} 篇孤立笔记
-          </p>
-        </div>
-        <span className="graph-hint">悬停高亮邻居，点击节点打开笔记</span>
-      </header>
-      <div className="graph-canvas">
-        {notes.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-mark">◇</div>
-            <h2>还没有笔记</h2>
-            <p>先去知识库创建笔记，并用 [[双链]] 把它们连接起来。</p>
-            <button className="btn primary" onClick={() => setView('notes')}>
-              前往知识库
+  if (notes.length === 0) {
+    return (
+      <main className="graph-view">
+        <EmptyState
+          icon="graph"
+          title="图谱由 [[双链]] 生成"
+          description="写第一篇笔记，用 [[另一篇笔记]] 建立关联，这里就会出现节点与连线。"
+          primary={
+            <button className="btn btn-primary" onClick={() => createNote()}>
+              <Icon name="plus" size={14} />
+              新建笔记
             </button>
-          </div>
+          }
+          hint="所有关系都来自笔记正文，本地计算，不上传"
+        />
+      </main>
+    )
+  }
+
+  return (
+    <main className="graph-view">
+      <div className="graph-bar">
+        <span className="graph-stat">
+          {graph.nodes.length} 篇笔记 · {graph.links.length} 条双链 · {isolated} 篇孤立
+        </span>
+        <span className="graph-hint">悬停高亮邻居，点击或按 Enter 打开笔记</span>
+      </div>
+      <div className="graph-canvas">
+        {graph.links.length === 0 ? (
+          <EmptyState
+            icon="graph"
+            title="还没有双链"
+            description="在任意笔记里输入 [[另一篇笔记标题]]，关系图谱就会自动出现连线。"
+            primary={
+              <button className="btn btn-primary" onClick={() => setView('notes')}>
+                去写第一篇笔记
+              </button>
+            }
+          />
         ) : (
-          <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="graph-svg" role="img" aria-label="笔记关系图谱">
-            <defs>
-              <radialGradient id="graph-bg" cx="50%" cy="45%" r="70%">
-                <stop offset="0%" stopColor="#161d29" />
-                <stop offset="100%" stopColor="#0d1117" />
-              </radialGradient>
-            </defs>
-            <rect width={WIDTH} height={HEIGHT} fill="url(#graph-bg)" />
+          <svg
+            viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+            className="graph-svg"
+            role="group"
+            aria-label="笔记关系图谱"
+          >
+            <rect width={WIDTH} height={HEIGHT} className="graph-bg" />
             {graph.links.map((link) => {
               const a = byId.get(link.source)
               const b = byId.get(link.target)
               if (!a || !b) return null
               const highlighted =
-                focusId === null ||
-                (neighbors.has(link.source) && neighbors.has(link.target))
+                focusId === null || (neighbors.has(link.source) && neighbors.has(link.target))
               return (
                 <line
                   key={`${link.source}-${link.target}`}
@@ -76,7 +95,7 @@ export function GraphView() {
                   y1={a.y}
                   x2={b.x}
                   y2={b.y}
-                  className={`graph-link${highlighted ? ' highlighted' : ''}`}
+                  className={`graph-link${highlighted ? ' is-highlighted' : ''}`}
                 />
               )
             })}
@@ -86,15 +105,27 @@ export function GraphView() {
               return (
                 <g
                   key={node.id}
-                  className={`graph-node${highlighted ? '' : ' dimmed'}${
-                    node.id === activeNoteId ? ' active' : ''
+                  className={`graph-node${highlighted ? '' : ' is-dimmed'}${
+                    node.id === activeNoteId ? ' is-active' : ''
                   }`}
                   transform={`translate(${node.x} ${node.y})`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${node.title}，${node.degree} 条连接`}
                   onMouseEnter={() => setHovered(node.id)}
                   onMouseLeave={() => setHovered(null)}
+                  onFocus={() => setHovered(node.id)}
+                  onBlur={() => setHovered(null)}
                   onClick={() => {
                     setActiveNote(node.id)
                     setView('notes')
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      setActiveNote(node.id)
+                      setView('notes')
+                    }
                   }}
                 >
                   <circle r={radius + 14} className="graph-node-hit" />
@@ -112,6 +143,6 @@ export function GraphView() {
           </svg>
         )}
       </div>
-    </div>
+    </main>
   )
 }

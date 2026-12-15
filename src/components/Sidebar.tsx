@@ -1,7 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { collectVaultTags, extractTags, searchNotes } from '../lib/markdown'
 import { timeAgo } from '../lib/download'
+import { ContextSidebar, SearchField } from './ContextSidebar'
+import { Menu, type MenuItemSpec } from './Menu'
+import { Icon } from './Icon'
+import { SaveStatus } from './SaveStatus'
 import type { Folder, Note } from '../types'
 
 function matchesTag(note: Note, tag: string | null): boolean {
@@ -9,113 +13,118 @@ function matchesTag(note: Note, tag: string | null): boolean {
   return extractTags(note.content).some((item) => item.toLowerCase() === tag.toLowerCase())
 }
 
+interface TreeHandlers {
+  renamingId: string | null
+  startRename: (id: string) => void
+  finishRename: (id: string, name: string) => void
+}
+
 function FolderRow({
   folder,
   depth,
-  renamingId,
-  onStartRename,
-  onFinishRename,
+  handlers,
 }: {
   folder: Folder
   depth: number
-  renamingId: string | null
-  onStartRename: (folder: Folder) => void
-  onFinishRename: (folderId: string, name: string) => void
+  handlers: TreeHandlers
 }) {
   const folders = useStore((state) => state.data.folders)
   const notes = useStore((state) => state.data.notes)
-  const activeNoteId = useStore((state) => state.activeNoteId)
   const activeTag = useStore((state) => state.activeTag)
-  const setActiveNote = useStore((state) => state.setActiveNote)
+  const expandedFolderIds = useStore((state) => state.expandedFolderIds)
+  const toggleFolder = useStore((state) => state.toggleFolder)
   const createNote = useStore((state) => state.createNote)
   const deleteFolder = useStore((state) => state.deleteFolder)
-  const [open, setOpen] = useState(true)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuAnchor = useRef<HTMLButtonElement | null>(null)
 
+  const open = expandedFolderIds.includes(folder.id)
   const childFolders = folders.filter((item) => item.parentId === folder.id)
   const childNotes = notes.filter((note) => note.folderId === folder.id && matchesTag(note, activeTag))
 
+  const items: MenuItemSpec[] = [
+    { label: '新建笔记', icon: 'plus', onSelect: () => createNote({ folderId: folder.id }) },
+    { label: '重命名', icon: 'edit', onSelect: () => handlers.startRename(folder.id) },
+    {
+      label: '删除文件夹',
+      icon: 'trash',
+      danger: true,
+      separated: true,
+      onSelect: () => deleteFolder(folder.id),
+    },
+  ]
+
   return (
-    <div className="tree-folder">
-      <div className="tree-row folder-row" style={{ paddingLeft: 10 + depth * 12 }}>
-        <button className="tree-caret" onClick={() => setOpen((value) => !value)} title="展开/收起">
-          {open ? '▾' : '▸'}
+    <div className="tree-group">
+      <div className="tree-row" style={{ paddingLeft: 4 + depth * 14 }}>
+        <button
+          type="button"
+          className="tree-caret"
+          aria-expanded={open}
+          aria-label={open ? `收起文件夹 ${folder.name}` : `展开文件夹 ${folder.name}`}
+          onClick={() => toggleFolder(folder.id)}
+        >
+          <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
         </button>
-        {renamingId === folder.id ? (
+        <Icon name="folder" size={14} />
+        {handlers.renamingId === folder.id ? (
           <input
             className="inline-input"
             autoFocus
             defaultValue={folder.name}
-            onBlur={(event) => onFinishRename(folder.id, event.target.value)}
+            aria-label="文件夹名称"
+            onBlur={(event) => handlers.finishRename(folder.id, event.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return
               if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-              if (event.key === 'Escape') onFinishRename(folder.id, folder.name)
+              if (event.key === 'Escape') handlers.finishRename(folder.id, folder.name)
             }}
           />
         ) : (
           <button
-            className="tree-label folder-label"
-            onClick={() => setOpen((value) => !value)}
-            onDoubleClick={() => onStartRename(folder)}
+            type="button"
+            className="tree-label"
+            onClick={() => toggleFolder(folder.id)}
+            onDoubleClick={() => handlers.startRename(folder.id)}
             title="双击重命名"
           >
             {folder.name}
           </button>
         )}
-        <span className="tree-count">{childNotes.length}</span>
-        <button
-          className="tree-action"
-          title="在此文件夹新建笔记"
-          onClick={() => createNote({ folderId: folder.id })}
-        >
-          +
-        </button>
-        <button
-          className="tree-action"
-          title="删除文件夹（笔记会移到未分类）"
-          onClick={() => {
-            if (window.confirm(`删除文件夹「${folder.name}」？其中的笔记会移到未分类。`)) {
-              deleteFolder(folder.id)
-            }
-          }}
-        >
-          ×
-        </button>
+        <span className="tree-meta">{childNotes.length}</span>
+        <div className="row-actions">
+          <div className="menu-anchor">
+            <button
+              type="button"
+              className="icon-btn is-sm"
+              aria-label={`${folder.name} 的更多操作`}
+              aria-expanded={menuOpen}
+              onClick={(event) => {
+                event.stopPropagation()
+                menuAnchor.current = event.currentTarget
+                setMenuOpen((value) => !value)
+              }}
+            >
+              <Icon name="more" size={14} />
+            </button>
+            {menuOpen && (
+              <Menu
+                label={`${folder.name} 操作`}
+                items={items}
+                onClose={() => setMenuOpen(false)}
+                anchorRef={menuAnchor}
+              />
+            )}
+          </div>
+        </div>
       </div>
       {open && (
         <div className="tree-children">
           {childFolders.map((child) => (
-            <FolderRow
-              key={child.id}
-              folder={child}
-              depth={depth + 1}
-              renamingId={renamingId}
-              onStartRename={onStartRename}
-              onFinishRename={onFinishRename}
-            />
+            <FolderRow key={child.id} folder={child} depth={depth + 1} handlers={handlers} />
           ))}
           {childNotes.map((note) => (
-            <div
-              key={note.id}
-              className={`tree-row note-row${note.id === activeNoteId ? ' active' : ''}`}
-              style={{ paddingLeft: 26 + depth * 12 }}
-            >
-              <button className="tree-label note-label" onClick={() => setActiveNote(note.id)}>
-                <span className="note-dot" />
-                {note.title}
-              </button>
-              <button
-                className="tree-action"
-                title="删除笔记"
-                onClick={() => {
-                  if (window.confirm(`删除笔记「${note.title}」？`)) {
-                    useStore.getState().deleteNote(note.id)
-                  }
-                }}
-              >
-                ×
-              </button>
-            </div>
+            <NoteRow key={note.id} note={note} depth={depth + 1} handlers={handlers} showTime={false} />
           ))}
         </div>
       )}
@@ -123,18 +132,113 @@ function FolderRow({
   )
 }
 
+function NoteRow({
+  note,
+  depth,
+  handlers,
+  showTime,
+}: {
+  note: Note
+  depth: number
+  handlers: TreeHandlers
+  showTime: boolean
+}) {
+  const activeNoteId = useStore((state) => state.activeNoteId)
+  const setActiveNote = useStore((state) => state.setActiveNote)
+  const addNoteToCanvas = useStore((state) => state.addNoteToCanvas)
+  const deleteNote = useStore((state) => state.deleteNote)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuAnchor = useRef<HTMLButtonElement | null>(null)
+
+  const active = note.id === activeNoteId
+  const items: MenuItemSpec[] = [
+    { label: '重命名', icon: 'edit', onSelect: () => handlers.startRename(note.id) },
+    { label: '添加到当前画布', icon: 'canvas', onSelect: () => addNoteToCanvas(note.id) },
+    {
+      label: '删除笔记',
+      icon: 'trash',
+      danger: true,
+      separated: true,
+      onSelect: () => deleteNote(note.id),
+    },
+  ]
+
+  return (
+    <div
+      className={`tree-row tree-note${active ? ' is-active' : ''}`}
+      style={{ paddingLeft: 22 + depth * 14 }}
+    >
+      <Icon name="file" size={14} />
+      {handlers.renamingId === note.id ? (
+        <input
+          className="inline-input"
+          autoFocus
+          defaultValue={note.title}
+          aria-label="笔记标题"
+          onBlur={(event) => handlers.finishRename(note.id, event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
+            if (event.key === 'Escape') handlers.finishRename(note.id, note.title)
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          className="tree-label"
+          onClick={() => setActiveNote(note.id)}
+          onDoubleClick={() => handlers.startRename(note.id)}
+          title={note.title}
+          aria-current={active ? 'page' : undefined}
+        >
+          {note.title}
+        </button>
+      )}
+      {showTime && <span className="tree-meta">{timeAgo(note.updatedAt)}</span>}
+      <div className="row-actions">
+        <div className="menu-anchor">
+          <button
+            type="button"
+            className="icon-btn is-sm"
+            aria-label={`${note.title} 的更多操作`}
+            aria-expanded={menuOpen}
+            onClick={(event) => {
+              event.stopPropagation()
+              menuAnchor.current = event.currentTarget
+              setMenuOpen((value) => !value)
+            }}
+          >
+            <Icon name="more" size={14} />
+          </button>
+          {menuOpen && (
+            <Menu
+              label={`${note.title} 操作`}
+              items={items}
+              onClose={() => setMenuOpen(false)}
+              anchorRef={menuAnchor}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function NotesSidebar() {
   const notes = useStore((state) => state.data.notes)
   const folders = useStore((state) => state.data.folders)
-  const activeNoteId = useStore((state) => state.activeNoteId)
   const searchQuery = useStore((state) => state.searchQuery)
   const activeTag = useStore((state) => state.activeTag)
   const setSearchQuery = useStore((state) => state.setSearchQuery)
+  const activeNoteId = useStore((state) => state.activeNoteId)
   const setActiveTag = useStore((state) => state.setActiveTag)
   const setActiveNote = useStore((state) => state.setActiveNote)
   const createNote = useStore((state) => state.createNote)
   const createFolder = useStore((state) => state.createFolder)
   const renameFolder = useStore((state) => state.renameFolder)
+  const renameNote = useStore((state) => state.updateNote)
+  const toggleFolder = useStore((state) => state.toggleFolder)
+  const expandedFolderIds = useStore((state) => state.expandedFolderIds)
 
   const [renamingId, setRenamingId] = useState<string | null>(null)
 
@@ -146,10 +250,14 @@ export function NotesSidebar() {
   const rootFolders = folders.filter((folder) => !folder.parentId)
   const rootNotes = notes.filter((note) => !note.folderId && matchesTag(note, activeTag))
 
-  const startRename = (folder: Folder) => setRenamingId(folder.id)
-  const finishRename = (folderId: string, name: string) => {
-    renameFolder(folderId, name)
-    setRenamingId(null)
+  const handlers: TreeHandlers = {
+    renamingId,
+    startRename: (id) => setRenamingId(id),
+    finishRename: (id, name) => {
+      setRenamingId(null)
+      if (folders.some((folder) => folder.id === id)) renameFolder(id, name)
+      else if (notes.some((note) => note.id === id)) renameNote(id, { title: name })
+    },
   }
 
   const addFolder = () => {
@@ -157,44 +265,58 @@ export function NotesSidebar() {
     setRenamingId(id)
   }
 
+  const allExpanded = folders.length > 0 && folders.every((folder) => expandedFolderIds.includes(folder.id))
+
   return (
-    <aside className="sidebar">
-      <div className="sidebar-head">
-        <span className="sidebar-title">知识库</span>
-        <div className="sidebar-actions">
-          <button className="icon-btn" title="新建笔记" onClick={() => createNote()}>
-            +
-          </button>
-          <button className="icon-btn" title="新建文件夹" onClick={addFolder}>
-            ▱
-          </button>
-        </div>
-      </div>
-
-      <div className="search-box">
-        <input
-          value={searchQuery}
-          placeholder="搜索标题与正文…"
-          onChange={(event) => {
-            // 组合输入期间不回写：Firefox 的拼音预览不在 value 里，重渲染会清空候选。
-            if ((event.nativeEvent as InputEvent).isComposing) return
-            setSearchQuery(event.target.value)
-          }}
-          onCompositionEnd={(event) => {
-            setSearchQuery(event.currentTarget.value)
-          }}
-        />
-        {searchQuery && (
-          <button className="search-clear" title="清除搜索" onClick={() => setSearchQuery('')}>
-            ×
-          </button>
-        )}
-      </div>
-
-      {tags.length > 0 && (
-        <div className="tag-filter">
+    <ContextSidebar
+      title="知识库"
+      count={notes.length}
+      actions={
+        <>
           <button
-            className={`tag-chip${activeTag === null ? ' active' : ''}`}
+            type="button"
+            className="icon-btn"
+            aria-label="新建笔记"
+            title="新建笔记"
+            onClick={() => createNote()}
+          >
+            <Icon name="plus" />
+          </button>
+          <div className="menu-anchor">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="新建文件夹"
+              title="新建文件夹"
+              onClick={addFolder}
+            >
+              <Icon name="folder" />
+            </button>
+          </div>
+        </>
+      }
+      search={
+        <SearchField
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="搜索标题与正文…"
+          label="搜索笔记"
+        />
+      }
+      footer={
+        <>
+          <SaveStatus compact />
+          <span className="grow" />
+          <span>{folders.length} 个文件夹</span>
+        </>
+      }
+    >
+      {tags.length > 0 && !searchQuery && (
+        <div className="tag-filter" role="group" aria-label="按标签筛选">
+          <button
+            type="button"
+            className={`chip${activeTag === null ? ' chip-accent' : ''}`}
+            aria-pressed={activeTag === null}
             onClick={() => setActiveTag(null)}
           >
             全部
@@ -202,76 +324,99 @@ export function NotesSidebar() {
           {tags.map((tag) => (
             <button
               key={tag.tag}
-              className={`tag-chip${activeTag?.toLowerCase() === tag.tag.toLowerCase() ? ' active' : ''}`}
+              type="button"
+              className={`chip${
+                activeTag?.toLowerCase() === tag.tag.toLowerCase() ? ' chip-accent' : ''
+              }`}
+              aria-pressed={activeTag?.toLowerCase() === tag.tag.toLowerCase()}
               onClick={() => setActiveTag(activeTag === tag.tag ? null : tag.tag)}
             >
               #{tag.tag}
-              <span>{tag.count}</span>
+              <span className="tree-meta">{tag.count}</span>
             </button>
           ))}
         </div>
       )}
 
-      <div className="tree-scroll">
-        {searchQuery ? (
-          <div className="search-results">
-            <div className="search-summary">{results.length} 条搜索结果</div>
-            {results.map((result) => (
-              <button
-                key={result.note.id}
-                className={`search-result${result.note.id === activeNoteId ? ' active' : ''}`}
-                onClick={() => setActiveNote(result.note.id)}
-              >
-                <span className="search-result-title">{result.note.title}</span>
-                <span className="search-result-snippet">{result.snippet}</span>
+      {searchQuery ? (
+        <div className="search-results">
+          {results.length === 0 ? (
+            <div className="side-empty">
+              <p>没有找到「{searchQuery}」</p>
+              <button className="btn btn-sm" onClick={() => setSearchQuery('')}>
+                清除筛选
               </button>
-            ))}
-          </div>
-        ) : (
-          <>
-            {rootFolders.map((folder) => (
-              <FolderRow
-                key={folder.id}
-                folder={folder}
-                depth={0}
-                renamingId={renamingId}
-                onStartRename={startRename}
-                onFinishRename={finishRename}
-              />
-            ))}
-            <div className="tree-section-label">未分类</div>
-            {rootNotes.length === 0 && <div className="tree-empty">暂无笔记</div>}
-            {rootNotes.map((note) => (
-              <div
-                key={note.id}
-                className={`tree-row note-row${note.id === activeNoteId ? ' active' : ''}`}
+              <button
+                className="btn btn-sm"
+                onClick={() => {
+                  const id = createNote({ title: searchQuery })
+                  setSearchQuery('')
+                  setActiveNote(id)
+                }}
               >
-                <button className="tree-label note-label" onClick={() => setActiveNote(note.id)}>
-                  <span className="note-dot" />
-                  {note.title}
-                </button>
-                <span className="note-time">{timeAgo(note.updatedAt)}</span>
+                新建同名笔记
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="side-section">{results.length} 条搜索结果</div>
+              {results.map((result) => (
                 <button
-                  className="tree-action"
-                  title="删除笔记"
-                  onClick={() => {
-                    if (window.confirm(`删除笔记「${note.title}」？`)) {
-                      useStore.getState().deleteNote(note.id)
-                    }
-                  }}
+                  key={result.note.id}
+                  type="button"
+                  className={`search-result${result.note.id === activeNoteId ? ' is-active' : ''}`}
+                  onClick={() => setActiveNote(result.note.id)}
                 >
-                  ×
+                  <span className="search-result-title">{result.note.title}</span>
+                  <span className="search-result-snippet">{result.snippet}</span>
                 </button>
+              ))}
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          {rootFolders.map((folder) => (
+            <FolderRow key={folder.id} folder={folder} depth={0} handlers={handlers} />
+          ))}
+          {rootNotes.length > 0 && (
+            <>
+              <div className="side-section">
+                未分类
+                <span className="tree-meta">{rootNotes.length}</span>
               </div>
-            ))}
-          </>
-        )}
-      </div>
-
-      <div className="sidebar-foot">
-        {notes.length} 篇笔记 · {folders.length} 个文件夹
-      </div>
-    </aside>
+              {rootNotes.map((note) => (
+                <NoteRow key={note.id} note={note} depth={0} handlers={handlers} showTime />
+              ))}
+            </>
+          )}
+          {rootFolders.length === 0 && rootNotes.length === 0 && (
+            <div className="side-empty">
+              <p>知识库还是空的。</p>
+              <button className="btn btn-sm" onClick={() => createNote()}>
+                新建笔记
+              </button>
+            </div>
+          )}
+          {folders.length > 0 && (
+            <button
+              type="button"
+              className="side-link"
+              onClick={() => {
+                const ids = folders.map((folder) => folder.id)
+                for (const id of ids) {
+                  const open = expandedFolderIds.includes(id)
+                  if (allExpanded && open) toggleFolder(id)
+                  if (!allExpanded && !open) toggleFolder(id)
+                }
+              }}
+            >
+              {allExpanded ? '全部收起' : '全部展开'}
+            </button>
+          )}
+        </>
+      )}
+    </ContextSidebar>
   )
 }
 
@@ -283,77 +428,118 @@ export function CanvasSidebar() {
   const renameCanvas = useStore((state) => state.renameCanvas)
   const deleteCanvas = useStore((state) => state.deleteCanvas)
   const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [menuId, setMenuId] = useState<string | null>(null)
+  const menuAnchor = useRef<HTMLButtonElement | null>(null)
 
   return (
-    <aside className="sidebar">
-      <div className="sidebar-head">
-        <span className="sidebar-title">画布</span>
-        <div className="sidebar-actions">
-          <button className="icon-btn" title="新建画布" onClick={() => createCanvas()}>
-            +
-          </button>
-        </div>
-      </div>
-      <div className="tree-scroll">
-        {canvases.map((canvas) => (
+    <ContextSidebar
+      title="画布"
+      count={canvases.length}
+      actions={
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="新建画布"
+          title="新建画布"
+          onClick={() => createCanvas()}
+        >
+          <Icon name="plus" />
+        </button>
+      }
+      footer={
+        <>
+          <SaveStatus compact />
+          <span className="grow" />
+          <span>{canvases.length} 张</span>
+        </>
+      }
+    >
+      {canvases.map((canvas) => {
+        const items: MenuItemSpec[] = [
+          { label: '重命名', icon: 'edit', onSelect: () => setRenamingId(canvas.id) },
+          {
+            label: '删除画布',
+            icon: 'trash',
+            danger: true,
+            separated: true,
+            disabled: canvases.length <= 1,
+            onSelect: () => deleteCanvas(canvas.id),
+          },
+        ]
+        return (
           <div
             key={canvas.id}
-            className={`canvas-list-item${canvas.id === activeCanvasId ? ' active' : ''}`}
-            onClick={() => setActiveCanvas(canvas.id)}
+            className={`list-item${canvas.id === activeCanvasId ? ' is-active' : ''}`}
           >
-            <span className="canvas-list-icon">▦</span>
-            <div className="canvas-list-body">
-              {renamingId === canvas.id ? (
-                <input
-                  className="inline-input"
-                  autoFocus
-                  defaultValue={canvas.title}
-                  onClick={(event) => event.stopPropagation()}
-                  onBlur={(event) => {
-                    renameCanvas(canvas.id, event.target.value)
-                    setRenamingId(null)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing) return
-                    if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-                  }}
-                />
-              ) : (
-                <span
-                  className="canvas-list-title"
-                  onDoubleClick={(event) => {
-                    event.stopPropagation()
-                    setRenamingId(canvas.id)
-                  }}
-                  title="双击重命名"
-                >
-                  {canvas.title}
+            <button
+              type="button"
+              className="list-item-main"
+              aria-current={canvas.id === activeCanvasId ? 'true' : undefined}
+              onClick={() => setActiveCanvas(canvas.id)}
+            >
+              <Icon name="canvas" />
+              <span className="list-item-body">
+                {renamingId === canvas.id ? (
+                  <input
+                    className="inline-input"
+                    autoFocus
+                    defaultValue={canvas.title}
+                    aria-label="画布名称"
+                    onClick={(event) => event.stopPropagation()}
+                    onBlur={(event) => {
+                      renameCanvas(canvas.id, event.target.value)
+                      setRenamingId(null)
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return
+                      if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
+                      if (event.key === 'Escape') setRenamingId(null)
+                    }}
+                  />
+                ) : (
+                  <span className="list-item-title">{canvas.title}</span>
+                )}
+                <span className="list-item-meta">
+                  {canvas.nodes.length} 节点 · {canvas.edges.length} 连线
                 </span>
-              )}
-              <span className="canvas-list-meta">
-                {canvas.nodes.length} 节点 · {canvas.edges.length} 连线
               </span>
+            </button>
+            <div className="row-actions">
+              <div className="menu-anchor">
+                <button
+                  type="button"
+                  className="icon-btn is-sm"
+                  aria-label={`${canvas.title} 的更多操作`}
+                  aria-expanded={menuId === canvas.id}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    menuAnchor.current = event.currentTarget
+                    setMenuId(menuId === canvas.id ? null : canvas.id)
+                  }}
+                >
+                  <Icon name="more" size={14} />
+                </button>
+                {menuId === canvas.id && (
+                  <Menu
+                    label={`${canvas.title} 操作`}
+                    items={items}
+                    onClose={() => setMenuId(null)}
+                    anchorRef={menuAnchor}
+                  />
+                )}
+              </div>
             </div>
-            {canvases.length > 1 && (
-              <button
-                className="tree-action"
-                title="删除画布"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  if (window.confirm(`删除画布「${canvas.title}」？`)) {
-                    deleteCanvas(canvas.id)
-                  }
-                }}
-              >
-                ×
-              </button>
-            )}
           </div>
-        ))}
-      </div>
-      <div className="sidebar-foot">
-        画布节点可关联知识库笔记，数据保存在本地浏览器。
-      </div>
-    </aside>
+        )
+      })}
+      {canvases.length === 0 && (
+        <div className="side-empty">
+          <p>还没有画布。</p>
+          <button className="btn btn-sm" onClick={() => createCanvas()}>
+            新建画布
+          </button>
+        </div>
+      )}
+    </ContextSidebar>
   )
 }

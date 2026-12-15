@@ -9,14 +9,13 @@ import {
   type Point,
 } from '../../lib/geometry'
 import { NODE_SHAPES } from '../../types'
-import type {
-  AnchorSide,
-  CanvasDoc,
-  CanvasEdge,
-  CanvasNode,
-  NodeShape,
-} from '../../types'
+import type { AnchorSide, CanvasDoc, CanvasEdge, CanvasNode, NodeShape } from '../../types'
 import { uid } from '../../lib/id'
+import { Icon } from '../../components/Icon'
+import { Menu, type MenuItemSpec } from '../../components/Menu'
+import { HelpSheet } from '../../components/HelpSheet'
+import { CANVAS_SHORTCUTS } from '../../lib/shortcuts'
+import { CanvasContextMenu, type CanvasMenuTarget } from './CanvasContextMenu'
 
 interface Transform {
   x: number
@@ -88,6 +87,8 @@ function clamp(value: number, min: number, max: number): number {
 
 const MIN_WIDTH = 64
 const MIN_HEIGHT = 44
+const MIN_ZOOM = 0.1
+const MAX_ZOOM = 4
 
 export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
   const notes = useStore((state) => state.data.notes)
@@ -103,22 +104,29 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
   const addEdge = useStore((state) => state.addEdge)
   const deleteSelected = useStore((state) => state.deleteSelected)
   const duplicateSelected = useStore((state) => state.duplicateSelected)
+  const createNoteForNode = useStore((state) => state.createNoteForNode)
   const pushHistory = useStore((state) => state.pushHistory)
   const undo = useStore((state) => state.undo)
   const redo = useStore((state) => state.redo)
   const setActiveNote = useStore((state) => state.setActiveNote)
   const setView = useStore((state) => state.setView)
 
-  const stageRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
+  const spaceRef = useRef(false)
   const lastClickRef = useRef<{ time: number; nodeId: string | null; x: number; y: number } | null>(
     null,
   )
+  const zoomAnchorRef = useRef<HTMLButtonElement | null>(null)
+  const editingRef = useRef<string | null>(null)
 
   const [transform, setTransform] = useState<Transform>({ x: 160, y: 120, scale: 1 })
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null)
   const [connectPreview, setConnectPreview] = useState<ConnectPreview | null>(null)
+  const [spaceDown, setSpaceDown] = useState(false)
+  const [menu, setMenu] = useState<CanvasMenuTarget | null>(null)
+  const [zoomMenu, setZoomMenu] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
 
   const noteTitles = useMemo(
     () => Object.fromEntries(notes.map((note) => [note.id, note.title])),
@@ -155,8 +163,8 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     const height = Math.max(bounds.maxY - bounds.minY, 100)
     const scale = clamp(
       Math.min((rect.width - padding * 2) / width, (rect.height - padding * 2) / height, 1.15),
-      0.2,
-      2.5,
+      MIN_ZOOM,
+      MAX_ZOOM,
     )
     setTransform({
       scale,
@@ -169,50 +177,95 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
   useEffect(() => {
     setEditingNodeId(null)
     setConnectPreview(null)
+    setMenu(null)
     const frame = requestAnimationFrame(() => fitView())
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvas.id])
 
-  // 原生 wheel 监听以便阻止页面滚动并围绕指针缩放。
+  // 滚轮：默认平移（触控板双指），⌘/Ctrl + 滚轮才缩放；缩放围绕指针。
   useEffect(() => {
     const element = viewportRef.current
     if (!element) return
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
-      const rect = element.getBoundingClientRect()
-      const mx = event.clientX - rect.left
-      const my = event.clientY - rect.top
-      const factor = Math.exp(-event.deltaY * 0.0016)
-      setTransform((previous) => {
-        const scale = clamp(previous.scale * factor, 0.2, 2.5)
-        const ratio = scale / previous.scale
-        return {
-          scale,
-          x: mx - (mx - previous.x) * ratio,
-          y: my - (my - previous.y) * ratio,
-        }
-      })
+      if (event.metaKey || event.ctrlKey) {
+        const rect = element.getBoundingClientRect()
+        const mx = event.clientX - rect.left
+        const my = event.clientY - rect.top
+        const factor = Math.exp(-event.deltaY * 0.0022)
+        setTransform((previous) => {
+          const scale = clamp(previous.scale * factor, MIN_ZOOM, MAX_ZOOM)
+          const ratio = scale / previous.scale
+          return {
+            scale,
+            x: mx - (mx - previous.x) * ratio,
+            y: my - (my - previous.y) * ratio,
+          }
+        })
+        return
+      }
+      setTransform((previous) => ({
+        ...previous,
+        x: previous.x - event.deltaX,
+        y: previous.y - event.deltaY,
+      }))
     }
     element.addEventListener('wheel', onWheel, { passive: false })
     return () => element.removeEventListener('wheel', onWheel)
   }, [])
 
-  const zoomBy = (factor: number) => {
+  // 空格键：按住进入平移模式。
+  useEffect(() => {
+    const isTyping = (target: EventTarget | null) => {
+      const element = target as HTMLElement | null
+      return Boolean(element && (element.closest('input, textarea, select') || element.isContentEditable))
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || isTyping(event.target)) return
+      if (!spaceRef.current) {
+        spaceRef.current = true
+        setSpaceDown(true)
+      }
+      if (!editingNodeId) event.preventDefault()
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== 'Space') return
+      spaceRef.current = false
+      setSpaceDown(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+    }
+  }, [editingNodeId])
+
+  // 结束就地编辑后把焦点交还给节点，保证键盘可以继续移动/删除。
+  useEffect(() => {
+    const previous = editingRef.current
+    editingRef.current = editingNodeId
+    if (!editingNodeId && previous) {
+      viewportRef.current
+        ?.querySelector<HTMLElement>(`[data-node-id="${previous}"]`)
+        ?.focus({ preventScroll: true })
+    }
+  }, [editingNodeId])
+
+  const zoomAtCenter = (nextScale: number) => {
     const rect = viewportRef.current?.getBoundingClientRect()
     if (!rect) return
     const mx = rect.width / 2
     const my = rect.height / 2
     setTransform((previous) => {
-      const scale = clamp(previous.scale * factor, 0.2, 2.5)
+      const scale = clamp(nextScale, MIN_ZOOM, MAX_ZOOM)
       const ratio = scale / previous.scale
-      return {
-        scale,
-        x: mx - (mx - previous.x) * ratio,
-        y: my - (my - previous.y) * ratio,
-      }
+      return { scale, x: mx - (mx - previous.x) * ratio, y: my - (my - previous.y) * ratio }
     })
   }
+
+  const zoomBy = (factor: number) => zoomAtCenter(transform.scale * factor)
 
   const viewportCenter = (): Point => {
     const rect = viewportRef.current?.getBoundingClientRect()
@@ -290,22 +343,7 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     viewportRef.current?.setPointerCapture(event.pointerId)
   }
 
-  const onViewportPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 && event.button !== 1) return
-    event.preventDefault()
-    const now = performance.now()
-    const last = lastClickRef.current
-    lastClickRef.current = { time: now, nodeId: null, x: event.clientX, y: event.clientY }
-    if (
-      last &&
-      last.nodeId === null &&
-      now - last.time < 320 &&
-      Math.hypot(event.clientX - last.x, event.clientY - last.y) < 8
-    ) {
-      lastClickRef.current = null
-      addNodeAt('sticky', screenToWorld(event.clientX, event.clientY))
-      return
-    }
+  const startPan = (event: React.PointerEvent<HTMLDivElement>) => {
     dragRef.current = {
       type: 'pan',
       pointerId: event.pointerId,
@@ -316,6 +354,34 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
       moved: false,
     }
     viewportRef.current?.setPointerCapture(event.pointerId)
+  }
+
+  const onViewportPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 && event.button !== 1) return
+    event.preventDefault()
+    if (menu) setMenu(null)
+    if (event.button === 1 || spaceRef.current) {
+      startPan(event)
+      return
+    }
+    const now = performance.now()
+    const last = lastClickRef.current
+    lastClickRef.current = { time: now, nodeId: null, x: event.clientX, y: event.clientY }
+    if (
+      last &&
+      last.nodeId === null &&
+      now - last.time < 320 &&
+      Math.hypot(event.clientX - last.x, event.clientY - last.y) < 8
+    ) {
+      lastClickRef.current = null
+      const result = addNodeAt('sticky', screenToWorld(event.clientX, event.clientY))
+      if (result) {
+        // 双击创建后立即进入输入态，符合「双击→打字」的肌肉记忆。
+        window.setTimeout(() => setEditingNodeId(result.nodeId), 0)
+      }
+      return
+    }
+    startPan(event)
   }
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -435,14 +501,43 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     }
   }
 
+  const pasteClipboard = () => {
+    if (!nodeClipboard || nodeClipboard.nodes.length === 0) return
+    const state = useStore.getState()
+    const idMap = new Map<string, string>()
+    const nodes = nodeClipboard.nodes.map((node) => {
+      const id = uid('node')
+      idMap.set(node.id, id)
+      return { ...node, id, x: node.x + 36, y: node.y + 36 }
+    })
+    const edges = nodeClipboard.edges.map((edge) => ({
+      ...edge,
+      id: uid('edge'),
+      from: { ...edge.from, nodeId: idMap.get(edge.from.nodeId)! },
+      to: { ...edge.to, nodeId: idMap.get(edge.to.nodeId)! },
+    }))
+    state.updateCanvas(
+      canvas.id,
+      (current) => ({
+        ...current,
+        nodes: [...current.nodes, ...nodes],
+        edges: [...current.edges, ...edges],
+      }),
+      true,
+    )
+    state.selectNodes(nodes.map((node) => node.id))
+    state.notify(`已粘贴 ${nodes.length} 个节点`)
+  }
+
   // 画布快捷键。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (helpOpen) {
+        if (event.key === 'Escape') setHelpOpen(false)
+        return
+      }
       const target = event.target as HTMLElement | null
-      if (
-        target &&
-        (target.closest('input, textarea, select') || target.isContentEditable)
-      ) {
+      if (target && (target.closest('input, textarea, select') || target.isContentEditable)) {
         return
       }
       const mod = event.metaKey || event.ctrlKey
@@ -482,32 +577,8 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
         return
       }
       if (mod && key === 'v') {
-        if (!nodeClipboard || nodeClipboard.nodes.length === 0) return
         event.preventDefault()
-        const state = useStore.getState()
-        const idMap = new Map<string, string>()
-        const nodes = nodeClipboard.nodes.map((node) => {
-          const id = uid('node')
-          idMap.set(node.id, id)
-          return { ...node, id, x: node.x + 36, y: node.y + 36 }
-        })
-        const edges = nodeClipboard.edges.map((edge) => ({
-          ...edge,
-          id: uid('edge'),
-          from: { ...edge.from, nodeId: idMap.get(edge.from.nodeId)! },
-          to: { ...edge.to, nodeId: idMap.get(edge.to.nodeId)! },
-        }))
-        state.updateCanvas(
-          canvas.id,
-          (current) => ({
-            ...current,
-            nodes: [...current.nodes, ...nodes],
-            edges: [...current.edges, ...edges],
-          }),
-          true,
-        )
-        state.selectNodes(nodes.map((node) => node.id))
-        state.notify(`已粘贴 ${nodes.length} 个节点`)
+        pasteClipboard()
         return
       }
       if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -517,6 +588,7 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
       }
       if (event.key === 'Escape') {
         setEditingNodeId(null)
+        setMenu(null)
         clearSelection()
       }
     }
@@ -525,13 +597,13 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
       window.removeEventListener('keydown', onKeyDown)
     }
   }, [
-    addEdge,
     canvas.edges,
     canvas.id,
     canvas.nodes,
     clearSelection,
     deleteSelected,
     duplicateSelected,
+    helpOpen,
     redo,
     selectNodes,
     undo,
@@ -541,29 +613,120 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
     addNodeAt(shape, viewportCenter())
   }
 
-  const cycleZoom = (factor: number) => zoomBy(factor)
+  const onViewportContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const target = event.target as Element
+    const nodeEl = target.closest<HTMLElement>('[data-node-id]')
+    const edgeEl = target.closest<HTMLElement>('[data-edge-id]')
+    if (nodeEl?.dataset.nodeId) {
+      selectNodes([nodeEl.dataset.nodeId])
+      setMenu({ kind: 'node', nodeId: nodeEl.dataset.nodeId, x: event.clientX, y: event.clientY })
+      return
+    }
+    if (edgeEl?.dataset.edgeId) {
+      selectEdge(edgeEl.dataset.edgeId)
+      setMenu({ kind: 'edge', edgeId: edgeEl.dataset.edgeId, x: event.clientX, y: event.clientY })
+      return
+    }
+    setMenu({ kind: 'canvas', x: event.clientX, y: event.clientY })
+  }
+
+  const menuItems = (): MenuItemSpec[] => {
+    if (!menu) return []
+    if (menu.kind === 'node') {
+      const node = nodeById.get(menu.nodeId)
+      const linkedNote = node?.noteId ? notes.find((note) => note.id === node.noteId) : null
+      const items: MenuItemSpec[] = [
+        {
+          label: '编辑文本',
+          icon: 'edit',
+          hint: 'Enter',
+          onSelect: () => setEditingNodeId(menu.nodeId),
+        },
+        { label: '复制节点', icon: 'copy', hint: '⌘D', onSelect: () => duplicateSelected() },
+      ]
+      if (linkedNote) {
+        items.push({
+          label: `打开笔记「${linkedNote.title}」`,
+          icon: 'file',
+          onSelect: () => {
+            setActiveNote(linkedNote.id)
+            setView('notes')
+          },
+        })
+      } else {
+        items.push({
+          label: '以此创建笔记',
+          icon: 'file',
+          onSelect: () => createNoteForNode(menu.nodeId),
+        })
+      }
+      items.push({
+        label: '删除节点',
+        icon: 'trash',
+        hint: 'Delete',
+        danger: true,
+        separated: true,
+        onSelect: () => deleteSelected(),
+      })
+      return items
+    }
+    if (menu.kind === 'edge') {
+      return [
+        { label: '删除连线', icon: 'trash', hint: 'Delete', danger: true, onSelect: () => deleteSelected() },
+        { label: '取消选择', icon: 'x', onSelect: () => clearSelection() },
+      ]
+    }
+    const world = screenToWorld(menu.x, menu.y)
+    const items: MenuItemSpec[] = [
+      { label: '新建便签', icon: 'sticky', onSelect: () => addNodeAt('sticky', world) },
+      { label: '新建圆角矩形', icon: 'rounded', onSelect: () => addNodeAt('rounded', world) },
+      { label: '新建文本', icon: 'text', onSelect: () => addNodeAt('text', world) },
+      {
+        label: '全选',
+        icon: 'square',
+        hint: '⌘A',
+        separated: true,
+        onSelect: () => selectNodes(canvas.nodes.map((node) => node.id)),
+      },
+      { label: '适配内容', icon: 'fit', onSelect: fitView },
+    ]
+    if (nodeClipboard && nodeClipboard.nodes.length > 0) {
+      items.push({ label: '粘贴', icon: 'copy', hint: '⌘V', onSelect: pasteClipboard })
+    }
+    return items
+  }
+
+  const zoomItems: MenuItemSpec[] = [0.5, 1, 2].map((value) => ({
+    label: `${value * 100}%`,
+    icon: 'fit',
+    onSelect: () => zoomAtCenter(value),
+  }))
+  zoomItems.push({ label: '适配内容', icon: 'fit', separated: true, onSelect: fitView })
 
   return (
-    <div className="canvas-stage" ref={stageRef}>
+    <div className="canvas-stage">
       <div
-        className="canvas-viewport"
+        className={`canvas-viewport${spaceDown ? ' is-panning' : ''}${
+          transform.scale < 0.6 ? ' is-zoomed-out' : ''
+        }`}
         ref={viewportRef}
         onPointerDown={onViewportPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={finishPointer}
         onPointerCancel={finishPointer}
-        onContextMenu={(event) => event.preventDefault()}
+        onContextMenu={onViewportContextMenu}
         style={{
-          backgroundSize: `${24 * transform.scale}px ${24 * transform.scale}px, ${
-            120 * transform.scale
-          }px ${120 * transform.scale}px`,
-          backgroundPosition: `${transform.x}px ${transform.y}px, ${transform.x}px ${transform.y}px`,
+          backgroundSize: `${24 * transform.scale}px ${24 * transform.scale}px`,
+          backgroundPosition: `${transform.x}px ${transform.y}px`,
+          ['--zoom' as string]: transform.scale,
         }}
       >
         <div
           className="canvas-world"
           style={{
             transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
+            ['--zoom' as string]: transform.scale,
           }}
         >
           <svg className="canvas-edges" width={1} height={1} aria-hidden="true">
@@ -577,7 +740,7 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
                 markerHeight="7"
                 orient="auto-start-reverse"
               >
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="#5d6d85" />
+                <path className="edge-arrow-head" d="M 0 0 L 10 5 L 0 10 z" />
               </marker>
             </defs>
             {canvas.edges.map((edge) => {
@@ -589,11 +752,16 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
               const path = edgePath(fromPoint, edge.from.anchor, toPoint, edge.to.anchor)
               const selected = edge.id === selectedEdgeId
               return (
-                <g key={edge.id} className={`canvas-edge${selected ? ' selected' : ''}`}>
-                  <path className="edge-hit" d={path} onPointerDown={(event) => {
-                    event.stopPropagation()
-                    selectEdge(edge.id)
-                  }} />
+                <g key={edge.id} className={`canvas-edge${selected ? ' is-selected' : ''}`}>
+                  <path
+                    className="edge-hit"
+                    d={path}
+                    data-edge-id={edge.id}
+                    onPointerDown={(event) => {
+                      event.stopPropagation()
+                      selectEdge(edge.id)
+                    }}
+                  />
                   <path className="edge-line" d={path} markerEnd="url(#edge-arrow)" />
                 </g>
               )
@@ -618,14 +786,19 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
             const connecting =
               connectPreview?.hoverNodeId === node.id ||
               (dragRef.current?.type === 'connect' && dragRef.current.fromNodeId === node.id)
+            const label = node.text.split('\n')[0] || '未命名节点'
             return (
               <div
                 key={node.id}
                 data-node-id={node.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`节点：${label}${noteTitle ? `，关联笔记 ${noteTitle}` : ''}`}
+                aria-pressed={selected}
                 className={`canvas-node shape-${node.shape} color-${node.color}${
-                  selected ? ' selected' : ''
-                }${editing ? ' editing' : ''}${connecting ? ' connect-target' : ''}${
-                  node.noteId && !noteTitle ? ' note-missing' : ''
+                  selected ? ' is-selected' : ''
+                }${editing ? ' is-editing' : ''}${connecting ? ' is-connect-target' : ''}${
+                  node.noteId && !noteTitle ? ' is-note-missing' : ''
                 }`}
                 style={{
                   left: node.x,
@@ -634,24 +807,54 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
                   height: node.height,
                 }}
                 onPointerDown={(event) => beginNodeDrag(event, node)}
+                onKeyDown={(event) => {
+                  if (editing) return
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    selectNodes([node.id])
+                    setEditingNodeId(node.id)
+                    return
+                  }
+                  if (event.key === 'Delete' || event.key === 'Backspace') {
+                    event.preventDefault()
+                    if (!selected) selectNodes([node.id])
+                    deleteSelected()
+                    return
+                  }
+                  const step = event.shiftKey ? 16 : 4
+                  const deltas: Record<string, Point> = {
+                    ArrowLeft: { x: -step, y: 0 },
+                    ArrowRight: { x: step, y: 0 },
+                    ArrowUp: { x: 0, y: -step },
+                    ArrowDown: { x: 0, y: step },
+                  }
+                  const delta = deltas[event.key]
+                  if (!delta) return
+                  event.preventDefault()
+                  if (!selected) selectNodes([node.id])
+                  pushHistory(canvas.id)
+                  updateNode(node.id, { x: node.x + delta.x, y: node.y + delta.y }, false)
+                }}
               >
                 {node.noteId && (
                   <button
                     className="node-note-badge"
+                    aria-label={noteTitle ? `打开笔记 ${noteTitle}` : '关联的笔记已删除'}
                     title={noteTitle ? `打开笔记：${noteTitle}` : '关联的笔记已删除'}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                       event.stopPropagation()
                       if (!node.noteId) return
                       if (!noteTitle) {
-                        useStore.getState().notify('关联的笔记已被删除')
+                        useStore.getState().notify('关联的笔记已被删除', { tone: 'danger' })
                         return
                       }
                       setActiveNote(node.noteId)
                       setView('notes')
                     }}
                   >
-                    ◇ {noteTitle ?? '笔记'}
+                    <Icon name="file" size={10} />
+                    {noteTitle ?? '笔记'}
                   </button>
                 )}
 
@@ -660,6 +863,8 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
                     className="node-textarea"
                     autoFocus
                     value={node.text}
+                    aria-label="节点文本"
+                    onFocus={(event) => event.currentTarget.select()}
                     onPointerDown={(event) => event.stopPropagation()}
                     onChange={(event) => {
                       // 组合输入期间不回写，避免 Firefox 的拼音预览被重渲染清空。
@@ -688,6 +893,7 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
                         key={anchor}
                         className={`anchor anchor-${anchor}`}
                         title="拖动以连线"
+                        aria-hidden="true"
                         onPointerDown={(event) => beginConnect(event, node, anchor)}
                       />
                     ))}
@@ -697,6 +903,7 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
                           <span
                             key={handle}
                             className={`resize-handle handle-${handle}`}
+                            aria-hidden="true"
                             onPointerDown={(event) => beginResize(event, node, handle)}
                           />
                         ))}
@@ -708,81 +915,133 @@ export function CanvasStage({ canvas }: { canvas: CanvasDoc }) {
             )
           })}
         </div>
-
-        {canvas.nodes.length === 0 && (
-          <div className="canvas-empty-hint">
-            <strong>空白画布</strong>
-            <span>双击任意位置创建便签，或使用左上角形状工具</span>
-          </div>
-        )}
       </div>
 
-      <div className="canvas-hud hud-shapes">
+      <div className="canvas-toolbar" role="toolbar" aria-label="画布工具">
         {NODE_SHAPES.map((item) => (
           <button
             key={item.shape}
-            className={`hud-shape shape-${item.shape}`}
+            type="button"
+            className="tool"
             title={`添加${item.label}`}
+            aria-label={`添加${item.label}`}
             onClick={() => addShape(item.shape)}
           >
-            <span />
-            {item.label}
+            <Icon
+              name={
+                item.shape === 'rect'
+                  ? 'square'
+                  : item.shape === 'rounded'
+                    ? 'rounded'
+                    : item.shape === 'ellipse'
+                      ? 'circle'
+                      : item.shape === 'sticky'
+                        ? 'sticky'
+                        : 'text'
+              }
+              size={18}
+            />
           </button>
         ))}
-        <span className="hud-sep" />
+        <span className="tool-sep" />
         <button
-          className="hud-btn"
-          title="撤销 (Ctrl/Cmd+Z)"
+          type="button"
+          className="tool"
+          aria-label="撤销"
+          title="撤销 (⌘Z)"
           disabled={!history || history.past.length === 0}
           onClick={() => undo(canvas.id)}
         >
-          ↶
+          <Icon name="undo" size={18} />
         </button>
         <button
-          className="hud-btn"
-          title="重做 (Ctrl/Cmd+Shift+Z)"
+          type="button"
+          className="tool"
+          aria-label="重做"
+          title="重做 (⌘⇧Z)"
           disabled={!history || history.future.length === 0}
           onClick={() => redo(canvas.id)}
         >
-          ↷
-        </button>
-        <button
-          className="hud-btn"
-          title="复制选中节点 (Ctrl/Cmd+D)"
-          disabled={selectedNodeIds.length === 0}
-          onClick={() => duplicateSelected()}
-        >
-          ⧉
-        </button>
-        <button
-          className="hud-btn danger"
-          title="删除选中 (Delete)"
-          disabled={selectedNodeIds.length === 0 && !selectedEdgeId}
-          onClick={() => deleteSelected()}
-        >
-          ⌫
+          <Icon name="redo" size={18} />
         </button>
       </div>
 
-      <div className="canvas-hud hud-zoom">
-        <button className="hud-btn" title="缩小" onClick={() => cycleZoom(1 / 1.2)}>
-          −
+      <div className="zoom-control">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="缩小"
+          title="缩小"
+          onClick={() => zoomBy(1 / 1.2)}
+        >
+          <Icon name="minus" />
         </button>
-        <button className="zoom-label" title="重置为 100%" onClick={() => cycleZoom(1 / transform.scale)}>
-          {Math.round(transform.scale * 100)}%
+        <div className="menu-anchor">
+          <button
+            type="button"
+            className="zoom-value"
+            aria-label="缩放选项"
+            aria-expanded={zoomMenu}
+            title="缩放选项"
+            onClick={(event) => {
+              zoomAnchorRef.current = event.currentTarget
+              setZoomMenu((value) => !value)
+            }}
+          >
+            {Math.round(transform.scale * 100)}%
+          </button>
+          {zoomMenu && (
+            <Menu
+              label="缩放"
+              items={zoomItems}
+              onClose={() => setZoomMenu(false)}
+              anchorRef={zoomAnchorRef}
+            />
+          )}
+        </div>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="放大"
+          title="放大"
+          onClick={() => zoomBy(1.2)}
+        >
+          <Icon name="plus" />
         </button>
-        <button className="hud-btn" title="放大" onClick={() => cycleZoom(1.2)}>
-          +
-        </button>
-        <span className="hud-sep" />
-        <button className="hud-btn" title="适配内容" onClick={fitView}>
-          ⤢
+        <span className="tool-sep" />
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="适配内容"
+          title="适配内容"
+          onClick={fitView}
+        >
+          <Icon name="fit" />
         </button>
       </div>
 
-      <div className="canvas-hint">
-        滚轮缩放 · 拖动空白平移 · 双击节点编辑 · 拖节点边缘圆点连线 · Shift 多选
+      <div className="canvas-help">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="画布快捷键"
+          aria-pressed={helpOpen}
+          title="画布快捷键"
+          onClick={() => setHelpOpen((value) => !value)}
+        >
+          <Icon name="help" />
+        </button>
+        {helpOpen && (
+          <>
+            <div className="menu-backdrop" onClick={() => setHelpOpen(false)} />
+            <HelpSheet title="画布手势" rows={CANVAS_SHORTCUTS} className="canvas-help-sheet" />
+          </>
+        )}
       </div>
+
+      {menu && (
+        <CanvasContextMenu target={menu} items={menuItems()} onClose={() => setMenu(null)} />
+      )}
     </div>
   )
 }

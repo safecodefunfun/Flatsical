@@ -1,25 +1,5 @@
-import type { CanvasDoc, NodeColor } from '../types'
+import type { CanvasDoc } from '../types'
 import { nodesBounds, nodeCenter } from '../lib/geometry'
-
-const FILLS: Record<NodeColor, string> = {
-  default: '#2b3442',
-  blue: '#1e3a5f',
-  green: '#1d3f33',
-  yellow: '#4a3c14',
-  red: '#4a2329',
-  purple: '#382b52',
-  gray: '#2a2f38',
-}
-
-const STROKES: Record<NodeColor, string> = {
-  default: '#59667a',
-  blue: '#5b9bd5',
-  green: '#5fbf8f',
-  yellow: '#e0b64f',
-  red: '#e07a85',
-  purple: '#a48be0',
-  gray: '#7a8699',
-}
 
 export function CanvasThumbnail({ canvas, height = 120 }: { canvas: CanvasDoc; height?: number }) {
   const bounds = nodesBounds(canvas.nodes)
@@ -45,45 +25,31 @@ export function CanvasThumbnail({ canvas, height = 120 }: { canvas: CanvasDoc; h
         if (!from || !to) return null
         const a = nodeCenter(from)
         const b = nodeCenter(to)
-        return (
-          <line
-            key={edge.id}
-            x1={a.x}
-            y1={a.y}
-            x2={b.x}
-            y2={b.y}
-            stroke="#46536a"
-            strokeWidth={3}
-          />
-        )
+        return <line key={edge.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="thumb-edge" />
       })}
       {canvas.nodes.map((node) => {
-        const common = {
-          fill: FILLS[node.color],
-          stroke: STROKES[node.color],
-          strokeWidth: 3,
-        }
+        const className = `thumb-node color-${node.color}`
         if (node.shape === 'ellipse') {
           return (
             <ellipse
               key={node.id}
+              className={className}
               cx={node.x + node.width / 2}
               cy={node.y + node.height / 2}
               rx={node.width / 2}
               ry={node.height / 2}
-              {...common}
             />
           )
         }
         return (
           <rect
             key={node.id}
+            className={className}
             x={node.x}
             y={node.y}
             width={node.width}
             height={node.height}
             rx={node.shape === 'text' ? 4 : 12}
-            {...common}
           />
         )
       })}

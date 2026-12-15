@@ -1,5 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
+import { ContextSidebar } from './ContextSidebar'
+import { Menu, type MenuItemSpec } from './Menu'
+import { Icon } from './Icon'
+import { SaveStatus } from './SaveStatus'
 
 export function MindMapSidebar() {
   const mindmaps = useStore((state) => state.data.mindmaps)
@@ -9,102 +13,115 @@ export function MindMapSidebar() {
   const renameMindMap = useStore((state) => state.renameMindMap)
   const deleteMindMap = useStore((state) => state.deleteMindMap)
   const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [menuId, setMenuId] = useState<string | null>(null)
+  const menuAnchor = useRef<HTMLButtonElement | null>(null)
 
   return (
-    <aside className="sidebar">
-      <div className="sidebar-head">
-        <span className="sidebar-title">思维导图</span>
-        <div className="sidebar-actions">
-          <button
-            className="icon-btn"
-            title="新建空白思维导图"
-            onClick={() => createMindMap()}
-          >
-            +
-          </button>
-        </div>
-      </div>
-
-      <button
-        className="mindmap-template-card"
-        onClick={() => createMindMap()}
-        title="使用模板创建思维导图"
-      >
-        <span className="mindmap-template-icon">◈</span>
-        <span className="mindmap-template-body">
-          <strong>思维导图模板</strong>
-          <span>中心主题 + 4 个分支 · 自动布局</span>
-        </span>
-        <span className="mindmap-template-action">使用</span>
-      </button>
-
-      <div className="tree-section-label">我的导图</div>
-      <div className="tree-scroll">
-        {mindmaps.length === 0 && (
-          <div className="mindmap-empty-list">
-            还没有思维导图
-            <br />
-            点击上方模板卡片即可开始。
-          </div>
-        )}
-        {mindmaps.map((mindmap) => (
+    <ContextSidebar
+      title="思维导图"
+      count={mindmaps.length}
+      actions={
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="新建思维导图"
+          title="新建思维导图"
+          onClick={() => createMindMap()}
+        >
+          <Icon name="plus" />
+        </button>
+      }
+      footer={
+        <>
+          <SaveStatus compact />
+          <span className="grow" />
+          <span>{mindmaps.length} 张</span>
+        </>
+      }
+    >
+      {mindmaps.map((mindmap) => {
+        const items: MenuItemSpec[] = [
+          { label: '重命名', icon: 'edit', onSelect: () => setRenamingId(mindmap.id) },
+          {
+            label: '删除导图',
+            icon: 'trash',
+            danger: true,
+            separated: true,
+            onSelect: () => deleteMindMap(mindmap.id),
+          },
+        ]
+        return (
           <div
             key={mindmap.id}
-            className={`canvas-list-item${mindmap.id === activeMindMapId ? ' active' : ''}`}
-            onClick={() => setActiveMindMap(mindmap.id)}
+            className={`list-item${mindmap.id === activeMindMapId ? ' is-active' : ''}`}
           >
-            <span className="canvas-list-icon mindmap-list-icon">⌘</span>
-            <div className="canvas-list-body">
-              {renamingId === mindmap.id ? (
-                <input
-                  className="inline-input"
-                  autoFocus
-                  defaultValue={mindmap.title}
-                  onClick={(event) => event.stopPropagation()}
-                  onBlur={(event) => {
-                    renameMindMap(mindmap.id, event.target.value)
-                    setRenamingId(null)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing) return
-                    if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-                  }}
-                />
-              ) : (
-                <span
-                  className="canvas-list-title"
-                  title="双击重命名"
-                  onDoubleClick={(event) => {
+            <button
+              type="button"
+              className="list-item-main"
+              aria-current={mindmap.id === activeMindMapId ? 'true' : undefined}
+              onClick={() => setActiveMindMap(mindmap.id)}
+            >
+              <Icon name="mindmap" />
+              <span className="list-item-body">
+                {renamingId === mindmap.id ? (
+                  <input
+                    className="inline-input"
+                    autoFocus
+                    defaultValue={mindmap.title}
+                    aria-label="导图名称"
+                    onClick={(event) => event.stopPropagation()}
+                    onBlur={(event) => {
+                      renameMindMap(mindmap.id, event.target.value)
+                      setRenamingId(null)
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return
+                      if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
+                      if (event.key === 'Escape') setRenamingId(null)
+                    }}
+                  />
+                ) : (
+                  <span className="list-item-title">{mindmap.title}</span>
+                )}
+                <span className="list-item-meta">{mindmap.nodes.length} 个主题 · 自动布局</span>
+              </span>
+            </button>
+            <div className="row-actions">
+              <div className="menu-anchor">
+                <button
+                  type="button"
+                  className="icon-btn is-sm"
+                  aria-label={`${mindmap.title} 的更多操作`}
+                  aria-expanded={menuId === mindmap.id}
+                  onClick={(event) => {
                     event.stopPropagation()
-                    setRenamingId(mindmap.id)
+                    menuAnchor.current = event.currentTarget
+                    setMenuId(menuId === mindmap.id ? null : mindmap.id)
                   }}
                 >
-                  {mindmap.title}
-                </span>
-              )}
-              <span className="canvas-list-meta">
-                {mindmap.nodes.length} 个主题 · 自动布局
-              </span>
+                  <Icon name="more" size={14} />
+                </button>
+                {menuId === mindmap.id && (
+                  <Menu
+                    label={`${mindmap.title} 操作`}
+                    items={items}
+                    onClose={() => setMenuId(null)}
+                    anchorRef={menuAnchor}
+                  />
+                )}
+              </div>
             </div>
-            <button
-              className="tree-action"
-              title="删除思维导图"
-              onClick={(event) => {
-                event.stopPropagation()
-                if (window.confirm(`删除思维导图「${mindmap.title}」？`)) {
-                  deleteMindMap(mindmap.id)
-                }
-              }}
-            >
-              ×
-            </button>
           </div>
-        ))}
-      </div>
-
-      <div className="sidebar-foot">
-        思维导图按层级自动排布，不能自由拖动节点；与画布、笔记共用本地数据。
-      </div>
-    </aside>
+        )
+      })}
+      {mindmaps.length === 0 && (
+        <div className="side-empty">
+          <p>还没有思维导图。</p>
+          <button className="btn btn-sm" onClick={() => createMindMap()}>
+            使用模板新建
+          </button>
+        </div>
+      )}
+    </ContextSidebar>
   )
 }

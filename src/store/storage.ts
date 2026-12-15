@@ -16,6 +16,8 @@ export interface PersistSource {
   subscribe: (listener: (state: PersistedState, previous: PersistedState) => void) => () => void
 }
 
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+
 function hasArray(value: unknown): value is unknown[] {
   return Array.isArray(value)
 }
@@ -97,8 +99,8 @@ export function loadPersistedState(): PersistedState | null {
   }
 }
 
-export function savePersistedState(state: PersistedState): void {
-  if (typeof window === 'undefined' || !window.localStorage) return
+export function savePersistedState(state: PersistedState): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false
   try {
     window.localStorage.setItem(
       STORAGE_KEY,
@@ -110,21 +112,52 @@ export function savePersistedState(state: PersistedState): void {
         view: state.view,
       }),
     )
+    return true
   } catch {
-    // 本地存储不可用（隐私模式/配额已满）时静默降级，数据仍保留在内存中。
+    // 本地存储不可用（隐私模式/配额已满）时由调用方上抛失败，不再静默吞掉。
+    return false
   }
 }
 
-export function bindPersistence(store: PersistSource): () => void {
+function samePersisted(state: PersistedState, previous: PersistedState): boolean {
+  return (
+    state.data === previous.data &&
+    state.activeNoteId === previous.activeNoteId &&
+    state.activeCanvasId === previous.activeCanvasId &&
+    state.activeMindMapId === previous.activeMindMapId &&
+    state.view === previous.view
+  )
+}
+
+export function bindPersistence(
+  store: PersistSource,
+  onStatus?: (status: SaveStatus) => void,
+): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
+
+  const report = (status: SaveStatus) => {
+    if (idleTimer) {
+      clearTimeout(idleTimer)
+      idleTimer = null
+    }
+    onStatus?.(status)
+    if (status === 'saved') {
+      idleTimer = setTimeout(() => onStatus?.('idle'), 8000)
+    }
+  }
+
   const flush = () => {
     if (timer) {
       clearTimeout(timer)
       timer = null
     }
-    savePersistedState(store.getState())
+    report(savePersistedState(store.getState()) ? 'saved' : 'error')
   }
-  const unsubscribe = store.subscribe(() => {
+
+  const unsubscribe = store.subscribe((state, previous) => {
+    if (samePersisted(state, previous)) return
+    report('saving')
     if (timer) clearTimeout(timer)
     timer = setTimeout(flush, 250)
   })
@@ -136,6 +169,7 @@ export function bindPersistence(store: PersistSource): () => void {
     if (typeof window !== 'undefined') {
       window.removeEventListener('beforeunload', flush)
     }
+    if (idleTimer) clearTimeout(idleTimer)
     flush()
   }
 }
