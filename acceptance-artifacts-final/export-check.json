@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "folders": [
+    {
+      "id": "f1",
+      "name": "项目 Alpha",
+      "parentId": null
+    },
+    {
+      "id": "f2",
+      "name": "项目 Beta",
+      "parentId": null
+    },
+    {
+      "id": "f1a",
+      "name": "子目录",
+      "parentId": "f1"
+    }
+  ],
+  "notes": [
+    {
+      "id": "n1",
+      "title": "Alpha 计划",
+      "content": "Alpha 正文 [[Alpha 需求]] #alpha",
+      "folderId": "f1",
+      "createdAt": 1797308939474,
+      "updatedAt": 1797308939474
+    },
+    {
+      "id": "n2",
+      "title": "Alpha 需求",
+      "content": "需求正文 [[Alpha 计划]] #alpha",
+      "folderId": "f1",
+      "createdAt": 1797308938474,
+      "updatedAt": 1797308938474
+    },
+    {
+      "id": "n3",
+      "title": "Beta 笔记",
+      "content": "Beta 正文 [[Beta 复盘]] #beta",
+      "folderId": "f2",
+      "createdAt": 1797308937474,
+      "updatedAt": 1797308937474
+    },
+    {
+      "id": "n4",
+      "title": "Beta 复盘",
+      "content": "复盘正文 #beta",
+      "folderId": "f2",
+      "createdAt": 1797308936474,
+      "updatedAt": 1797308936474
+    },
+    {
+      "id": "n5",
+      "title": "孤立笔记",
+      "content": "没有链接 #misc",
+      "folderId": null,
+      "createdAt": 1797308935474,
+      "updatedAt": 1797308935474
+    },
+    {
+      "id": "n6",
+      "title": "未分类笔记",
+      "content": "子目录笔记 [[Alpha 计划]]",
+      "folderId": "f1a",
+      "createdAt": 1797308934474,
+      "updatedAt": 1797308934474
+    }
+  ],
+  "canvases": [
+    {
+      "id": "c1",
+      "title": "画布一",
+      "nodes": [
+        {
+          "id": "cn1",
+          "shape": "rounded",
+          "x": 120,
+          "y": 120,
+          "width": 200,
+          "height": 100,
+          "text": "关联 Alpha",
+          "color": "blue",
+          "noteId": "n1"
+        },
+        {
+          "id": "cn2",
+          "shape": "rounded",
+          "x": 420,
+          "y": 220,
+          "width": 200,
+          "height": 100,
+          "text": "关联 Beta",
+          "color": "green",
+          "noteId": "n3"
+        }
+      ],
+      "edges": [
+        {
+          "id": "ce1",
+          "from": {
+            "nodeId": "cn1",
+            "anchor": "right"
+          },
+          "to": {
+            "nodeId": "cn2",
+            "anchor": "left"
+          },
+          "label": "依赖"
+        }
+      ],
+      "createdAt": 1797308939474,
+      "updatedAt": 1797308939474
+    }
+  ],
+  "mindmaps": [
+    {
+      "id": "m1",
+      "title": "验收导图",
+      "rootId": "r",
+      "nodes": [
+        {
+          "id": "r",
+          "parentId": null,
+          "text": "根主题",
+          "collapsed": false
+        },
+        {
+          "id": "a",
+          "parentId": "r",
+          "text": "分支一",
+          "collapsed": false
+        },
+        {
+          "id": "b",
+          "parentId": "r",
+          "text": "分支二",
+          "collapsed": false
+        }
+      ],
+      "createdAt": 1797308939474,
+      "updatedAt": 1797308939474
+    }
+  ]
+}
