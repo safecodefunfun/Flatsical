@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Flatsical · 设计规范与组件</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      .demo-toast {
+        position: static;
+        transform: none;
+        display: inline-flex;
+      }
+      .demo-dialog {
+        position: static;
+        width: 100%;
+        max-width: 400px;
+      }
+      .force-hover.btn {
+        background: var(--surface-2);
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+      .force-hover.btn-primary {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+        color: var(--on-accent);
+      }
+      .force-focus {
+        box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-ring);
+      }
+      .force-disabled {
+        color: var(--text-4);
+        background: var(--surface-2);
+        border-color: var(--border);
+        cursor: not-allowed;
+      }
+      .component-block {
+        padding: 16px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border);
+        background: var(--surface);
+      }
+      .component-block + .component-block {
+        margin-top: 12px;
+      }
+      .component-label {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--text-3);
+        margin-bottom: 10px;
+      }
+      .node-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 10px;
+      }
+      .node-cell {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+      .node-cell span {
+        font-size: 10px;
+        color: var(--text-3);
+      }
+      .demo-node {
+        position: static;
+        width: 100%;
+        height: 52px;
+        font-size: 11px;
+        padding: 6px;
+      }
+      .demo-node.shape-rect {
+        border-radius: 2px;
+      }
+      .contrast-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--fs-meta);
+      }
+      .contrast-table th,
+      .contrast-table td {
+        text-align: left;
+        padding: 7px 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .contrast-table th {
+        font-weight: 500;
+        color: var(--text-3);
+        font-size: 10.5px;
+      }
+      .pass {
+        color: var(--success);
+        font-weight: 500;
+      }
+      .fail {
+        color: var(--danger);
+        font-weight: 500;
+      }
+      .thumb-shell {
+        position: absolute;
+        inset: 14px;
+        display: flex;
+        border-radius: 6px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        background: var(--bg);
+      }
+      .thumb-rail {
+        width: 16px;
+        background: var(--sidebar);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 6px 4px;
+      }
+      .thumb-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: var(--border-strong);
+      }
+      .thumb-dot.on {
+        background: var(--accent);
+      }
+      .thumb-side {
+        width: 46px;
+        background: var(--sidebar);
+        border-right: 1px solid var(--border);
+        padding: 8px 5px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .thumb-line {
+        height: 4px;
+        border-radius: 2px;
+        background: var(--border-strong);
+      }
+      .thumb-line.short {
+        width: 60%;
+      }
+      .thumb-main {
+        flex: 1;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .thumb-title {
+        width: 46%;
+        height: 7px;
+        border-radius: 2px;
+        background: var(--text-3);
+        opacity: 0.5;
+        margin-bottom: 4px;
+      }
+      .thumb-text {
+        height: 4px;
+        border-radius: 2px;
+        background: var(--border-strong);
+      }
+      .thumb-nodes {
+        position: absolute;
+        inset: 14px;
+        background: var(--canvas-bg);
+        background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1.1px);
+        background-size: 12px 12px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+      }
+      .thumb-node {
+        position: absolute;
+        border-radius: 3px;
+        border: 1px solid var(--node-border);
+        background: var(--node-bg);
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-notes" viewBox="0 0 24 24">
+          <path d="M6 3.5h7.5L18 8v12.5H6z" /><path d="M13.5 3.5V8H18" /><path d="M9 12.5h6M9 16h4" />
+        </symbol>
+        <symbol id="i-canvas" viewBox="0 0 24 24">
+          <rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="M3 9h18" />
+          <rect x="7" y="12" width="4.5" height="4" rx="1" /><circle cx="16" cy="14" r="2" />
+        </symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+        <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+        <symbol id="i-more" viewBox="0 0 24 24">
+          <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+          <circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h5.5l2 2.5h9.5v10.5h-17z" /></symbol>
+        <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z" /><path d="M13.5 3.5V8H18" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" /></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24">
+          <path d="M4.5 7h15M9 7V4.5h6V7M6.5 7l1 13h9l1-13" /><path d="M10 11v5M14 11v5" />
+        </symbol>
+        <symbol id="i-edit" viewBox="0 0 24 24">
+          <path d="M4.5 19.5l.8-4L16 4.8l3.2 3.2L8.5 18.7z" /><path d="M14.6 6.2l3.2 3.2" />
+        </symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24">
+          <rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M5.5 15.5h-1v-11h11v1" />
+        </symbol>
+        <symbol id="i-link" viewBox="0 0 24 24">
+          <path d="M10 13.8a4 4 0 005.6.3l2.4-2.4a4 4 0 10-5.6-5.6L11 7.5" />
+          <path d="M14 10.2a4 4 0 00-5.6-.3L6 12.3a4 4 0 105.6 5.6l1.2-1.2" />
+        </symbol>
+        <symbol id="i-undo" viewBox="0 0 24 24">
+          <path d="M8.5 6.5L4.5 10.5l4 4" /><path d="M4.5 10.5H14a5.5 5.5 0 110 11h-2" />
+        </symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19.5h14" /></symbol>
+        <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 19.5h14" /></symbol>
+        <symbol id="i-sticky" viewBox="0 0 24 24">
+          <path d="M4.5 5h15v9l-5 5h-10z" /><path d="M14.5 19v-5h5" />
+        </symbol>
+        <symbol id="i-square" viewBox="0 0 24 24"><rect x="4.5" y="6" width="15" height="12" rx="1" /></symbol>
+        <symbol id="i-rounded" viewBox="0 0 24 24"><rect x="4.5" y="6" width="15" height="12" rx="4" /></symbol>
+        <symbol id="i-circle" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="7.5" ry="5.5" /></symbol>
+        <symbol id="i-text" viewBox="0 0 24 24"><path d="M6 6h12M12 6v12M9 18h6" /></symbol>
+        <symbol id="i-panel" viewBox="0 0 24 24">
+          <rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="M15 4.5v15" />
+        </symbol>
+        <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 019.5 4 8.5 8.5 0 1020 14.5z" /></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <div class="board">
+      <header class="board-head">
+        <svg class="icon icon-lg" style="color: var(--accent)"><use href="#i-notes" /></svg>
+        <span class="board-title">Flatsical 设计规范 v1</span>
+        <span class="board-sub">令牌 · 组件 · 状态</span>
+        <nav class="board-nav">
+          <a href="index.html#empty">外壳</a>
+          <a href="index.html#notes">笔记</a>
+          <a href="index.html#canvas">画布</a>
+          <a href="index.html">原型首页</a>
+          <button class="icon-btn" data-toggle-theme title="切换主题" aria-label="切换主题">
+            <svg class="icon"><use href="#i-moon" /></svg>
+          </button>
+        </nav>
+      </header>
+
+      <div class="board-wrap">
+        <div class="board-intro">
+          <h1>从「能力堆叠」到「真实可用」</h1>
+          <p>
+            本页把改版方案落成可检查的令牌与组件：七个字号、五档圆角、三级阴影、一个强调色、两套主题。
+            右侧三张界面原型（外壳、笔记、画布）均使用同一套 CSS 变量，可直接切换明暗主题对照。
+          </p>
+        </div>
+
+        <div class="screen-grid">
+          <a class="screen-card" href="index.html#empty">
+            <div class="screen-thumb">
+              <div class="thumb-shell">
+                <div class="thumb-rail">
+                  <span class="thumb-dot on"></span><span class="thumb-dot"></span><span class="thumb-dot"></span>
+                </div>
+                <div class="thumb-side">
+                  <div class="thumb-line"></div><div class="thumb-line short"></div><div class="thumb-line"></div>
+                  <div class="thumb-line"></div><div class="thumb-line short"></div>
+                </div>
+                <div class="thumb-main" style="align-items: center; justify-content: center">
+                  <div class="thumb-title" style="width: 52%"></div>
+                  <div class="thumb-text" style="width: 70%"></div>
+                  <div class="thumb-text" style="width: 46%"></div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-body">
+              <h3>应用外壳 · 空状态</h3>
+              <p>视图栏 + 上下文侧栏 + 页头 + 最近编辑；替换原来的「◇ + 两行字」空状态。</p>
+            </div>
+          </a>
+
+          <a class="screen-card" href="index.html#notes">
+            <div class="screen-thumb">
+              <div class="thumb-shell">
+                <div class="thumb-rail">
+                  <span class="thumb-dot on"></span><span class="thumb-dot"></span><span class="thumb-dot"></span>
+                </div>
+                <div class="thumb-side">
+                  <div class="thumb-line"></div><div class="thumb-line short"></div><div class="thumb-line"></div>
+                </div>
+                <div class="thumb-main">
+                  <div class="thumb-title"></div>
+                  <div class="thumb-text" style="width: 92%"></div>
+                  <div class="thumb-text" style="width: 84%"></div>
+                  <div class="thumb-text" style="width: 88%"></div>
+                  <div class="thumb-text" style="width: 56%"></div>
+                  <div style="margin-top: 8px; height: 26px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border)"></div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-body">
+              <h3>笔记视图</h3>
+              <p>720px 正文、编辑/阅读同构、反链在文末、上下文面板默认收起。</p>
+            </div>
+          </a>
+
+          <a class="screen-card" href="index.html#canvas">
+            <div class="screen-thumb">
+              <div class="thumb-nodes">
+                <div class="thumb-node node color-yellow shape-sticky" style="left: 20px; top: 40px; width: 56px; height: 36px"></div>
+                <div class="thumb-node node color-blue shape-rounded" style="left: 96px; top: 20px; width: 48px; height: 24px"></div>
+                <div class="thumb-node node color-green shape-rounded" style="left: 96px; top: 62px; width: 48px; height: 24px"></div>
+                <div class="thumb-node node color-purple shape-rounded" style="left: 158px; top: 40px; width: 40px; height: 22px"></div>
+              </div>
+            </div>
+            <div class="screen-body">
+              <h3>画布视图</h3>
+              <p>浮动工具条、选中工具条、右键菜单、屏幕像素锚点与屏幕像素缩放控件。</p>
+            </div>
+          </a>
+        </div>
+
+        <!-- 01 色彩 -->
+        <section class="section">
+          <h2><span class="idx">01</span>色彩令牌</h2>
+          <p class="lead">
+            颜色只表达状态：表面用三级中性色，文本用四级灰阶，强调色只用于链接、选中与主操作。深色并非简单反色，而是重新调过对比度。
+          </p>
+          <div class="panel">
+            <p class="panel-title">语义色（浅色主题）</p>
+            <div class="swatch-grid">
+              <div class="swatch-row"><span class="swatch-chip" style="background: #ffffff"></span><span><span class="swatch-name">--bg</span><br /><span class="swatch-val">#ffffff</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #f7f7f5"></span><span><span class="swatch-name">--sidebar</span><br /><span class="swatch-val">#f7f7f5</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #f4f4f2"></span><span><span class="swatch-name">--surface-2</span><br /><span class="swatch-val">#f4f4f2</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #e7e7e3"></span><span><span class="swatch-name">--border</span><br /><span class="swatch-val">#e7e7e3</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #2b2b28"></span><span><span class="swatch-name">--text</span><br /><span class="swatch-val">#2b2b28</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #5f5f5a"></span><span><span class="swatch-name">--text-2</span><br /><span class="swatch-val">#5f5f5a</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #76766f"></span><span><span class="swatch-name">--text-3</span><br /><span class="swatch-val">#76766f</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #3d63dd"></span><span><span class="swatch-name">--accent</span><br /><span class="swatch-val">#3d63dd</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #b93b3b"></span><span><span class="swatch-name">--danger</span><br /><span class="swatch-val">#b93b3b</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #1f7a5c"></span><span><span class="swatch-name">--success</span><br /><span class="swatch-val">#1f7a5c</span></span></div>
+            </div>
+          </div>
+          <div class="panel">
+            <p class="panel-title">语义色（深色主题）</p>
+            <div class="swatch-grid">
+              <div class="swatch-row"><span class="swatch-chip" style="background: #191919"></span><span><span class="swatch-name">--bg</span><br /><span class="swatch-val">#191919</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #1f1f1f"></span><span><span class="swatch-name">--sidebar</span><br /><span class="swatch-val">#1f1f1f</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #262626"></span><span><span class="swatch-name">--surface-2</span><br /><span class="swatch-val">#262626</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #303030"></span><span><span class="swatch-name">--border</span><br /><span class="swatch-val">#303030</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #ededec"></span><span><span class="swatch-name">--text</span><br /><span class="swatch-val">#ededec</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #b5b5b0"></span><span><span class="swatch-name">--text-2</span><br /><span class="swatch-val">#b5b5b0</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #8f8f8a"></span><span><span class="swatch-name">--text-3</span><br /><span class="swatch-val">#8f8f8a</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #8aa4ff"></span><span><span class="swatch-name">--accent</span><br /><span class="swatch-val">#8aa4ff</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #ef8080"></span><span><span class="swatch-name">--danger</span><br /><span class="swatch-val">#ef8080</span></span></div>
+              <div class="swatch-row"><span class="swatch-chip" style="background: #5fd0a0"></span><span><span class="swatch-name">--success</span><br /><span class="swatch-val">#5fd0a0</span></span></div>
+            </div>
+          </div>
+          <div class="panel">
+            <p class="panel-title">对比度校验（正文目标 ≥ 4.5:1）</p>
+            <table class="contrast-table">
+              <thead>
+                <tr><th>组合</th><th>用途</th><th>比值</th><th>判定</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>#2b2b28 / #ffffff</td><td>浅色正文</td><td>14.20:1</td><td class="pass">通过</td></tr>
+                <tr><td>#5f5f5a / #ffffff</td><td>浅色次级</td><td>6.42:1</td><td class="pass">通过</td></tr>
+                <tr><td>#76766f / #ffffff</td><td>浅色元信息</td><td>4.57:1</td><td class="pass">通过</td></tr>
+                <tr><td>#ededec / #191919</td><td>深色正文</td><td>15.01:1</td><td class="pass">通过</td></tr>
+                <tr><td>#8f8f8a / #191919</td><td>深色元信息</td><td>5.41:1</td><td class="pass">通过</td></tr>
+                <tr><td>#566274 / #0c1016</td><td>旧版时间戳</td><td>3.08:1</td><td class="fail">不通过</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 02 字体 -->
+        <section class="section">
+          <h2><span class="idx">02</span>字体层级（20 档 → 7 档）</h2>
+          <p class="lead">字重只用 400 / 500 / 600；中文不加字距。编辑器与预览使用同一档正文字号与行高。</p>
+          <div class="panel">
+            <div class="type-row"><span class="type-spec">28px / 1.25 / 600</span><span class="type-sample" style="font-size: 28px; line-height: 1.25; font-weight: 600">欢迎使用 Flatsical</span></div>
+            <div class="type-row"><span class="type-spec">20px / 1.35 / 600</span><span class="type-sample" style="font-size: 20px; line-height: 1.35; font-weight: 600">从这里开始</span></div>
+            <div class="type-row"><span class="type-spec">17px / 1.4 / 600</span><span class="type-sample" style="font-size: 17px; line-height: 1.4; font-weight: 600">双链与反向链接</span></div>
+            <div class="type-row"><span class="type-spec">15px / 1.75 / 400</span><span class="type-sample" style="font-size: 15px; line-height: 1.75">Flatsical 把无限画布和本地知识库放在同一个工作区里，画布节点可以关联笔记。</span></div>
+            <div class="type-row"><span class="type-spec">13px / 1.5 / 400</span><span class="type-sample" style="font-size: 13px">按钮、树行、菜单与控件文字</span></div>
+            <div class="type-row"><span class="type-spec">12px / 1.5 / 400</span><span class="type-sample" style="font-size: 12px; color: var(--text-3)">面包屑、元信息、树副标题</span></div>
+            <div class="type-row"><span class="type-spec">11px / 1.45 / 500</span><span class="type-sample" style="font-size: 11px; color: var(--text-3)">2 分钟前 · 342 字 · ⌘K</span></div>
+          </div>
+        </section>
+
+        <!-- 03 间距圆角阴影 -->
+        <section class="section">
+          <h2><span class="idx">03</span>间距、圆角与阴影</h2>
+          <p class="lead">间距 4px 基准，圆角五档，阴影三级：靠明度与留白分层，而不是靠大范围发光。</p>
+          <div class="panel">
+            <p class="panel-title">间距刻度</p>
+            <div style="display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap">
+              <div style="text-align: center"><div class="space-bar" style="width: 4px"></div><div class="swatch-val" style="margin-top: 6px">4</div></div>
+              <div style="text-align: center"><div class="space-bar" style="width: 8px"></div><div class="swatch-val" style="margin-top: 6px">8</div></div>
+              <div style="text-align: center"><div class="space-bar" style="width: 12px"></div><div class="swatch-val" style="margin-top: 6px">12</div></div>
+              <div style="text-align: center"><div class="space-bar" style="width: 16px"></div><div class="swatch-val" style="margin-top: 6px">16</div></div>
+              <div style="text-align: center"><div class="space-bar" style="width: 20px"></div><div class="swatch-val" style="margin-top: 6px">20</div></div>
+              <div style="text-align: center"><div class="space-bar" style="width: 24px"></div><div class="swatch-val" style="margin-top: 6px">24</div></div>
+              <div style="text-align: center"><div class="space-bar" style="width: 32px"></div><div class="swatch-val" style="margin-top: 6px">32</div></div>
+              <div style="text-align: center"><div class="space-bar" style="width: 40px"></div><div class="swatch-val" style="margin-top: 6px">40</div></div>
+              <div style="text-align: center"><div class="space-bar" style="width: 48px"></div><div class="swatch-val" style="margin-top: 6px">48</div></div>
+            </div>
+          </div>
+          <div class="panel">
+            <p class="panel-title">圆角（16 种 → 5 种）</p>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap">
+              <div class="radius-demo" style="border-radius: 4px">4</div>
+              <div class="radius-demo" style="border-radius: 6px">6</div>
+              <div class="radius-demo" style="border-radius: 8px">8</div>
+              <div class="radius-demo" style="border-radius: 12px">12</div>
+              <div class="radius-demo" style="border-radius: 999px">full</div>
+            </div>
+          </div>
+          <div class="panel">
+            <p class="panel-title">阴影（3 级）</p>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap">
+              <div class="shadow-demo" style="box-shadow: var(--shadow-sm)">shadow-sm</div>
+              <div class="shadow-demo" style="box-shadow: var(--shadow-md)">shadow-md</div>
+              <div class="shadow-demo" style="box-shadow: var(--shadow-lg)">shadow-lg</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 04 控件 -->
+        <section class="section">
+          <h2><span class="idx">04</span>控件与状态</h2>
+          <p class="lead">每个控件必须有 hover / focus-visible / disabled 三态；选中态不使用外发光，只用底色与前景色。</p>
+
+          <div class="component-block">
+            <div class="component-label">Button · primary / secondary / ghost / danger / disabled</div>
+            <div class="demo-row">
+              <button class="btn btn-primary">新建笔记</button>
+              <button class="btn">导入 Markdown</button>
+              <button class="btn btn-ghost">更多</button>
+              <button class="btn btn-danger">删除</button>
+              <button class="btn force-disabled" disabled>不可用</button>
+            </div>
+            <div class="demo-row">
+              <span class="demo-label">hover / focus</span>
+              <button class="btn btn-primary force-hover">主按钮 hover</button>
+              <button class="btn force-hover">次按钮 hover</button>
+              <button class="btn force-focus">焦点环</button>
+            </div>
+            <div class="demo-row">
+              <span class="demo-label">loading</span>
+              <button class="btn" style="gap: 8px">
+                <span style="width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); display: inline-block"></span>
+                正在打包…
+              </button>
+            </div>
+          </div>
+
+          <div class="component-block">
+            <div class="component-label">Input / Search / Select / Segmented / Chips / Kbd</div>
+            <div class="demo-row">
+              <div class="search" style="margin: 0; width: 240px">
+                <svg class="icon"><use href="#i-search" /></svg>
+                <input type="text" placeholder="搜索笔记、画布、命令" />
+                <span class="kbd">⌘K</span>
+              </div>
+              <select class="select" style="width: 160px"><option>开始</option><option>未分类</option></select>
+              <div class="segmented">
+                <button class="is-active">阅读</button>
+                <button>编辑</button>
+                <button>分栏</button>
+              </div>
+            </div>
+            <div class="demo-row">
+              <span class="chip chip-accent">#入门</span>
+              <span class="chip">#画布 <span class="tree-meta">2</span></span>
+              <span class="chip"><svg class="icon"><use href="#i-link" /></svg>已关联</span>
+              <span class="kbd">⌘K</span>
+              <span class="kbd">⌘⇧Z</span>
+              <span class="kbd">Esc</span>
+            </div>
+          </div>
+
+          <div class="component-block">
+            <div class="component-label">Tree / List / Menu</div>
+            <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start">
+              <div class="mini-tree">
+                <div class="tree-row">
+                  <button class="tree-caret"><svg class="icon icon-sm"><use href="#i-chevron-down" /></svg></button>
+                  <svg class="icon icon-sm"><use href="#i-folder" /></svg>
+                  <span class="tree-label">开始</span>
+                  <span class="tree-meta">3</span>
+                  <div class="row-actions"><button class="icon-btn"><svg class="icon"><use href="#i-plus" /></svg></button></div>
+                </div>
+                <div class="tree-row tree-indent is-active">
+                  <svg class="icon icon-sm"><use href="#i-file" /></svg>
+                  <span class="tree-label">欢迎使用 Flatsical</span>
+                </div>
+                <div class="tree-row tree-indent">
+                  <svg class="icon icon-sm"><use href="#i-file" /></svg>
+                  <span class="tree-label">无限画布指南</span>
+                  <span class="tree-meta">2 小时前</span>
+                </div>
+              </div>
+              <div class="menu" style="position: static; box-shadow: var(--shadow-md)">
+                <div class="menu-label">节点</div>
+                <button class="menu-item"><svg class="icon"><use href="#i-edit" /></svg>编辑文本<span class="menu-hint">Enter</span></button>
+                <button class="menu-item"><svg class="icon"><use href="#i-link" /></svg>关联笔记…</button>
+                <button class="menu-item"><svg class="icon"><use href="#i-copy" /></svg>复制<span class="menu-hint">⌘D</span></button>
+                <div class="menu-sep"></div>
+                <button class="menu-item is-danger"><svg class="icon"><use href="#i-trash" /></svg>删除节点<span class="menu-hint">Delete</span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="component-block">
+            <div class="component-label">Feedback · Toast（带撤销）/ Dialog / Empty state</div>
+            <div class="demo-row" style="align-items: center">
+              <div class="toast demo-toast">
+                <svg class="icon"><use href="#i-check" /></svg>
+                已删除「无限画布指南」
+                <button class="toast-action">撤销</button>
+                <button class="toast-close"><svg class="icon"><use href="#i-x" /></svg></button>
+              </div>
+            </div>
+            <div class="demo-row" style="align-items: flex-start">
+              <div class="dialog demo-dialog">
+                <h3>覆盖当前知识库？</h3>
+                <p>导入的 JSON 快照会替换现有 3 篇笔记与 1 个画布。此操作可在 6 秒内撤销。</p>
+                <div class="dialog-actions">
+                  <button class="btn">取消</button>
+                  <button class="btn btn-primary">导入并覆盖</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 05 节点 -->
+        <section class="section">
+          <h2><span class="idx">05</span>画布节点：5 形状 × 7 颜色</h2>
+          <p class="lead">浅色为纸片色，深色为同色相低明度；文本对比度全部 ≥ 4.5:1。切换右上角主题可对照。</p>
+          <div class="panel">
+            <div class="node-grid">
+              <div class="node-cell"><div class="node demo-node color-default shape-rounded">默认</div><span>default</span></div>
+              <div class="node-cell"><div class="node demo-node color-blue shape-rounded">蓝色</div><span>blue</span></div>
+              <div class="node-cell"><div class="node demo-node color-green shape-rounded">绿色</div><span>green</span></div>
+              <div class="node-cell"><div class="node demo-node color-yellow shape-sticky">便签</div><span>yellow</span></div>
+              <div class="node-cell"><div class="node demo-node color-red shape-rounded">红色</div><span>red</span></div>
+              <div class="node-cell"><div class="node demo-node color-purple shape-rounded">紫色</div><span>purple</span></div>
+              <div class="node-cell"><div class="node demo-node color-gray shape-rounded">灰色</div><span>gray</span></div>
+              <div class="node-cell"><div class="node demo-node color-blue shape-rect">矩形</div><span>rect</span></div>
+              <div class="node-cell"><div class="node demo-node color-green shape-ellipse" style="border-radius: 50%">椭圆</div><span>ellipse</span></div>
+              <div class="node-cell"><div class="node demo-node color-gray shape-text" style="font-size: 13px">纯文本</div><span>text</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 06 交互规范 -->
+        <section class="section">
+          <h2><span class="idx">06</span>交互与反馈规则</h2>
+          <div class="rule-grid">
+            <div class="rule"><strong>就地操作</strong><span>与对象相关的动作出现在对象旁：画布选中工具条、树行 hover 的 ⋯、标题旁的 ⋯。常驻面板只放「属性」。</span></div>
+            <div class="rule"><strong>破坏性操作可撤销</strong><span>普通删除直接执行 + 6 秒撤销 Toast；只有覆盖导入等不可逆操作才用确认对话框。</span></div>
+            <div class="rule"><strong>焦点必须可见</strong><span>统一 2px 外环（--focus-ring），所有图标按钮补 aria-label，弹层焦点陷阱 + Esc 关闭。</span></div>
+            <div class="rule"><strong>状态必须可见</strong><span>顶栏常驻「保存中 / 已保存 / 保存失败」；失败时提供「导出备份」，不再静默吞异常。</span></div>
+            <div class="rule"><strong>手势符合工具直觉</strong><span>滚轮平移、⌘ + 滚轮缩放、空格拖拽平移、双击即输入、右键有菜单；锚点与手柄不随缩放变小。</span></div>
+            <div class="rule"><strong>空状态是入口</strong><span>空状态必须包含：一句说明、一个主操作、一个次操作、最近内容或模板，以及快捷键提示。</span></div>
+          </div>
+        </section>
+
+        <div class="proto-note">
+          <b>交付说明：</b>本原型目录（<span class="mono">design/</span>）为新增的设计交付物，不修改仓库
+          <span class="mono">src/</span> 源码，也不改变 <span class="mono">VaultData</span> 与 ZIP/JSON 导出格式。
+          完整诊断见 <span class="mono">01-diagnosis.md</span>，规范见 <span class="mono">03-design-system.md</span>，
+          改造顺序见 <span class="mono">04-roadmap.md</span>。
+        </div>
+      </div>
+    </div>
+
+    <script src="proto.js"></script>
+  </body>
+</html>
